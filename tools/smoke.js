@@ -92,6 +92,72 @@ const driver = `
   // normalize: if the blind run ended in game over, retry first
   if (state === ST.OVER) { onPress('Enter'); run(200); log('normalized from OVER ->', state); }
 
+  // --- air dash regression tests ---
+  if (state !== ST.PLAY) { onPress('Space'); run(5); }
+  // 1) trigger consumes a charge, suspends gravity, moves fast, spawns trail
+  P.iframes = 3; // shield from enemies/hazards while checking movement
+  P.x = startPt.x; P.y = startPt.y - 160; P.vx = 0; P.vy = 0; P.face = 1;
+  P.grounded = false; P.dashCharges = 1; P.dashT = 0;
+  dashBufT = 0.12;
+  run(1);
+  if (P.dashT <= 0) throw new Error('dash did not trigger');
+  if (P.dashCharges !== 0) throw new Error('dash charge not consumed');
+  if (dashTrail.length === 0) throw new Error('no dash trail spawned');
+  const dx0 = P.x;
+  let vySlept = true;
+  for (let i = 0; i < 7; i++) { update(1 / 60); if (P.vy !== 0) vySlept = false; }
+  if (!vySlept) throw new Error('gravity not suspended during dash');
+  const ddx = P.x - dx0;
+  if (ddx < 50) throw new Error('dash distance too small: ' + ddx);
+  // 2) only one dash per airborne sequence
+  run(2); // let the first dash fully expire
+  if (P.dashT > 0) throw new Error('first dash never ended');
+  dashBufT = 0.12;
+  run(1);
+  if (P.dashT > 0) throw new Error('second air dash fired');
+  if (Math.abs(P.vx) > RUN + 1) throw new Error('post-dash speed exceeded run speed: ' + P.vx);
+  // 3) landing restores the charge
+  P.x = startPt.x; P.y = startPt.y - 120; P.vx = 0; P.vy = 0; P.dashCharges = 0; P.dashT = 0;
+  run(50);
+  if (!P.grounded) throw new Error('expected to land, y=' + P.y);
+  if (P.dashCharges !== 1) throw new Error('charge not restored on landing');
+  // 4) dash respects walls: fire into a wall face and confirm we stop at it
+  let wall = null;
+  for (let ty = 2; ty < gh - 2 && !wall; ty++)
+    for (let tx = 4; tx < gw - 4; tx++)
+      if (isSolid(tx, ty) && !isSolid(tx - 1, ty) && !isSolid(tx - 2, ty) && !isSolid(tx - 3, ty))
+        { wall = { tx, ty }; break; }
+  if (!wall) throw new Error('no wall found for collision test');
+  P.iframes = 3;
+  P.x = (wall.tx - 3) * TILE; P.y = wall.ty * TILE + 2; P.vx = 0; P.vy = 0; P.face = 1;
+  P.grounded = false; P.dashCharges = 1; P.dashT = 0;
+  dashBufT = 0.12;
+  run(9); // exactly the dash window, gravity suspended, no fall-through
+  if (P.x + P.w > wall.tx * TILE + 0.5) throw new Error('dash passed through wall: x=' + P.x);
+  log('dash wall collision ok (stopped at col ' + wall.tx + ')');
+  // 5) hazards still hurt mid-dash (spike or liquid)
+  let haz = null;
+  for (let ty = 1; ty < gh - 1 && !haz; ty++)
+    for (let tx = 1; tx < gw - 1; tx++)
+      { const c = tileCh(tx, ty); if (c === '^' || c === '~') { haz = { tx, ty, c }; break; } }
+  if (!haz && lvlIdx === 0) { loadLevel(1); onPress('Space'); run(3); } // try realm 2
+  if (!haz) {
+    for (let ty = 1; ty < gh - 1 && !haz; ty++)
+      for (let tx = 1; tx < gw - 1; tx++)
+        { const c = tileCh(tx, ty); if (c === '^' || c === '~') { haz = { tx, ty, c }; break; } }
+  }
+  if (haz) {
+    hp = 3; P.iframes = 0; P.dead = false;
+    P.x = haz.tx * TILE + 4;
+    P.y = haz.c === '^' ? haz.ty * TILE + 8 : haz.ty * TILE - 10;
+    P.vx = 0; P.vy = 0; P.grounded = false; P.dashCharges = 1; P.dashT = 0;
+    dashBufT = 0.12;
+    run(3);
+    if (hp !== 2) throw new Error('dash ignored hazard: hp=' + hp);
+    log('dash hazard respect ok (' + haz.c + ' hurt mid-dash)');
+  } else log('WARN: no spike/liquid tile found, hazard check skipped');
+  log('dash tests ok');
+
   // force death: drain hp and hurt
   if (state === ST.PLAY || state === ST.DYING) {
     hp = 1; P.iframes = 0;

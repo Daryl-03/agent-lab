@@ -44,8 +44,9 @@ function roundRect(c, x, y, w, h, r) {
 const keys = new Set();
 const JUMP_KEYS = new Set(['Space', 'ArrowUp', 'KeyW']);
 const GAME_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space',
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyP', 'KeyM', 'KeyR', 'KeyQ', 'Enter', 'Escape']);
-let jumpBufT = 0, jumpHeld = false;
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyP', 'KeyM', 'KeyR', 'KeyQ', 'Enter', 'Escape',
+  'ShiftLeft', 'ShiftRight']);
+let jumpBufT = 0, jumpHeld = false, dashBufT = 0;
 
 window.addEventListener('keydown', e => {
   if (GAME_KEYS.has(e.code)) e.preventDefault();
@@ -53,6 +54,7 @@ window.addEventListener('keydown', e => {
   if (e.repeat) return;
   keys.add(e.code);
   if (JUMP_KEYS.has(e.code)) { jumpBufT = 0.14; jumpHeld = true; }
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') dashBufT = DASH_BUF;
   if (e.code === 'KeyM') { Sound.toggleMute(); syncMuteBtn(); Sound.sfx('click'); return; }
   onPress(e.code);
 });
@@ -63,7 +65,7 @@ window.addEventListener('keyup', e => {
     if (P.vy < -180) P.vy = -180; // variable jump height
   }
 });
-window.addEventListener('blur', () => { keys.clear(); jumpHeld = false; });
+window.addEventListener('blur', () => { keys.clear(); jumpHeld = false; dashBufT = 0; });
 
 const sndBtn = document.getElementById('sndBtn');
 function syncMuteBtn() { sndBtn.textContent = Sound.isMuted() ? '🔇' : '🔊'; }
@@ -87,11 +89,14 @@ const P = {
   x: 0, y: 0, w: 20, h: 26, vx: 0, vy: 0, face: 1,
   grounded: false, coyote: 0, jumps: 0, iframes: 0, dead: false,
   runT: 0, squash: 1, blink: 0, blinkT: 2, rider: null, scarf: [],
+  dashT: 0, dashDir: 1, dashCharges: 1,
 };
+const dashTrail = [];
 
 // physics constants
 const GRAV = 1500, MAXFALL = 900, RUN = 262, ACC_G = 2100, ACC_A = 1450,
-  FRIC = 2600, AIR_FRIC = 500, JUMP_V = 545, DJUMP_V = 500, COYOTE = 0.1;
+  FRIC = 2600, AIR_FRIC = 500, JUMP_V = 545, DJUMP_V = 500, COYOTE = 0.1,
+  DASH_SPEED = 640, DASH_TIME = 0.15, DASH_BUF = 0.12;
 // ===== state-driven key presses ===========================================
 function onPress(code) {
   const confirm = code === 'Enter' || code === 'Space';
@@ -191,6 +196,7 @@ function placePlayer(x, y) {
   P.x = x; P.y = y; P.vx = 0; P.vy = 0; P.face = 1;
   P.grounded = false; P.coyote = 0; P.jumps = 0; P.iframes = 1;
   P.dead = false; P.rider = null; P.squash = 1;
+  P.dashT = 0; P.dashCharges = 1; dashBufT = 0; dashTrail.length = 0;
   P.scarf = [];
   for (let k = 0; k < 6; k++) P.scarf.push({ x: x, y: y });
 }
@@ -270,20 +276,45 @@ function updatePlayer(dt) {
       P.x += m.dx; P.y += m.dy;
     } else P.rider = null;
   }
-  // horizontal intent
-  const left = keys.has('ArrowLeft') || keys.has('KeyA');
-  const right = keys.has('ArrowRight') || keys.has('KeyD');
-  const ax = (right ? 1 : 0) - (left ? 1 : 0);
-  if (ax !== 0) {
-    P.vx += ax * (P.grounded ? ACC_G : ACC_A) * dt;
-    P.face = ax;
-  } else {
-    const f = (P.grounded ? FRIC : AIR_FRIC) * dt;
-    if (Math.abs(P.vx) <= f) P.vx = 0; else P.vx -= Math.sign(P.vx) * f;
+  // --- air dash ---
+  dashBufT -= dt;
+  if (P.dashT > 0 && jumpBufT > 0) P.dashT = 0; // jumping cancels a running dash
+  if (P.dashT <= 0 && dashBufT > 0 && P.dashCharges > 0) {
+    P.dashT = DASH_TIME; dashBufT = 0;
+    P.dashDir = P.face;
+    P.dashCharges--;
+    P.vy = 0; P.rider = null; P.squash = 1.22;
+    burst(P.x + P.w / 2, P.y + P.h / 2, 9, '#fff6d8', { glow: true, spdMin: 30, spdMax: 140, grav: 40 });
+    shake(1.6, 0.09);
+    Sound.sfx('dash');
   }
-  P.vx = clamp(P.vx, -RUN, RUN);
-  // gravity
-  P.vy = Math.min(P.vy + GRAV * dt, MAXFALL);
+  const dashing = P.dashT > 0;
+  if (dashing) {
+    P.dashT -= dt;
+    P.face = P.dashDir;
+    dashTrail.push({ x: P.x, y: P.y, t: 0 });
+    if (Math.random() < dt * 60)
+      addPart(P.x + P.w / 2 - P.dashDir * 10, P.y + P.h / 2 + rand(-8, 8),
+        -P.dashDir * rand(60, 140), rand(-20, 20), 0.25, rand(1.5, 3), '#fff6d8', { glow: true, drag: 2 });
+  }
+  // horizontal intent (velocity locked while dashing)
+  if (dashing) {
+    P.vx = P.dashDir * DASH_SPEED;
+  } else {
+    const left = keys.has('ArrowLeft') || keys.has('KeyA');
+    const right = keys.has('ArrowRight') || keys.has('KeyD');
+    const ax = (right ? 1 : 0) - (left ? 1 : 0);
+    if (ax !== 0) {
+      P.vx += ax * (P.grounded ? ACC_G : ACC_A) * dt;
+      P.face = ax;
+    } else {
+      const f = (P.grounded ? FRIC : AIR_FRIC) * dt;
+      if (Math.abs(P.vx) <= f) P.vx = 0; else P.vx -= Math.sign(P.vx) * f;
+    }
+    P.vx = clamp(P.vx, -RUN, RUN);
+  }
+  // gravity (suspended for the dash duration)
+  P.vy = dashing ? 0 : Math.min(P.vy + GRAV * dt, MAXFALL);
   // jumping
   jumpBufT -= dt;
   P.coyote -= dt;
@@ -339,7 +370,7 @@ function updatePlayer(dt) {
     for (let tx = Math.floor(P.x / TILE); tx <= Math.floor((P.x + P.w - 1) / TILE); tx++)
       if (isSolid(tx, ty)) { P.y = (ty + 1) * TILE + 0.01; P.vy = 0; break; }
   }
-  if (P.grounded) { P.coyote = COYOTE; P.jumps = 0; }
+  if (P.grounded) { P.coyote = COYOTE; P.jumps = 0; P.dashCharges = 1; }
   // landing feel
   if (P.grounded && !wasGrounded && fallSpeed > 330) {
     P.squash = 0.62;
@@ -355,6 +386,10 @@ function updatePlayer(dt) {
   if (P.blinkT <= 0) { P.blink = 0.13; P.blinkT = rand(1.8, 4.5); }
   if (P.blink > 0) P.blink -= dt;
   updateScarf(dt);
+  for (let k = dashTrail.length - 1; k >= 0; k--) {
+    const g = dashTrail[k]; g.t += dt;
+    if (g.t > 0.26) dashTrail.splice(k, 1);
+  }
   // run dust
   if (P.grounded && Math.abs(P.vx) > 150 && Math.random() < dt * 14)
     addPart(P.x + P.w / 2 - P.face * 8, P.y + P.h - 2, -P.face * rand(20, 60), rand(-30, -5), 0.3, rand(1.5, 3), '#ffffff55', { drag: 3 });
@@ -372,6 +407,7 @@ function updateScarf(dt) {
 // ===== damage, death, respawn ==============================================
 function hurtPlayer(srcX, killPlane = false) {
   if (P.iframes > 0 || P.dead || state !== ST.PLAY) return;
+  P.dashT = 0; // a hit interrupts the dash
   hp--;
   flashT = 0.3; shake(6, 0.3);
   burst(P.x + P.w / 2, P.y + P.h / 2, 12, '#ff7b6b', { glow: true, spdMax: 220 });
@@ -1003,6 +1039,18 @@ function drawEnemies() {
   }
 }
 // ===== player rendering =====================================================
+function drawDashTrail() {
+  for (const g of dashTrail) {
+    const a = clamp(1 - g.t / 0.26, 0, 1);
+    ctx.globalAlpha = a * a * 0.32;
+    ctx.fillStyle = '#fff6d8';
+    ctx.beginPath();
+    ctx.ellipse(g.x + P.w / 2, g.y + P.h / 2, P.w / 2 + 3, P.h / 2 + 2, 0, 0, 7);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawPlayer() {
   if (P.dead || state === ST.CLEAR || state === ST.OVER || state === ST.DYING || state === ST.WIN) return;
   if (P.iframes > 0 && Math.floor(tick / 4) % 2 === 0 && state === ST.PLAY) ctx.globalAlpha = 0.35;
@@ -1112,6 +1160,19 @@ function drawHUD() {
   ctx.closePath(); ctx.fill();
   ctx.restore();
   text(`${gemsGot} / ${gemsTotal}`, 42, 70, 16, gemsGot >= gemsTotal ? '#ffe9a8' : 'rgba(255,255,255,0.85)', 'left');
+  // dash availability pip (double chevron; dim while spent)
+  const dashReady = P.dashCharges > 0;
+  ctx.save();
+  ctx.translate(26, 96);
+  ctx.globalAlpha = dashReady ? 0.9 : 0.25;
+  ctx.strokeStyle = dashReady ? '#ffd166' : 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (dashReady) { ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 6; }
+  ctx.beginPath();
+  ctx.moveTo(-3, -5); ctx.lineTo(2, 0); ctx.lineTo(-3, 5);
+  ctx.moveTo(3, -5); ctx.lineTo(8, 0); ctx.lineTo(3, 5);
+  ctx.stroke();
+  ctx.restore();
   // score & realm
   text(String(score).padStart(6, '0'), VIEW_W - 22, 34, 21, '#fff', 'right');
   text(def ? def.name.toUpperCase() : '', VIEW_W - 22, 54, 11, 'rgba(255,255,255,0.55)', 'right', 600);
@@ -1166,7 +1227,7 @@ function drawMenu() {
   // prompts
   const pulse = 0.55 + 0.45 * Math.sin(t * 3.2);
   text('PRESS  ENTER  TO  BEGIN', VIEW_W / 2, 398, 21, `rgba(255,233,168,${pulse})`);
-  text('← → / A D  move      SPACE  jump      SPACE again  double-jump', VIEW_W / 2, 442, 14, 'rgba(255,255,255,0.65)', 'center', 500);
+  text('← → / A D  move      SPACE  jump / double-jump      SHIFT  dash', VIEW_W / 2, 442, 14, 'rgba(255,255,255,0.65)', 'center', 500);
   text('stomp enemies from above      gather every shard to wake the portal', VIEW_W / 2, 466, 14, 'rgba(255,255,255,0.65)', 'center', 500);
   text('P pause · M mute · R restart', VIEW_W / 2, 490, 12, 'rgba(255,255,255,0.4)', 'center', 500);
   text('three realms await — mossway, glimmerdeep, ember ascent', VIEW_W / 2, 522, 12, 'rgba(255,255,255,0.45)', 'center', 500);
@@ -1262,6 +1323,7 @@ function render() {
   drawPortal();
   drawPickups();
   drawEnemies();
+  drawDashTrail();
   drawPlayer();
   drawParts();
   drawAmbient();

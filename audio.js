@@ -92,6 +92,9 @@ const Sound = (() => {
                tone(sfxBus, t + 0.04, 'sine', 640, 1100, 0.16, 0.14); },
     land()   { const t = ctx.currentTime; noise(sfxBus, t, 0.07, 0.20, 'lowpass', 420);
                tone(sfxBus, t, 'sine', 150, 80, 0.09, 0.22); },
+    dash()   { const t = ctx.currentTime; noise(sfxBus, t, 0.18, 0.20, 'bandpass', 1000);
+               tone(sfxBus, t, 'sawtooth', 190, 660, 0.15, 0.12);
+               tone(sfxBus, t + 0.02, 'sine', 760, 1500, 0.13, 0.07); },
     gem(streak = 0) { const t = ctx.currentTime; const k = Math.pow(2, Math.min(streak, 7) / 12);
                tone(sfxBus, t, 'sine', 988 * k, 988 * k, 0.09, 0.22);
                tone(sfxBus, t + 0.07, 'sine', 1319 * k, 1319 * k, 0.16, 0.22); },
