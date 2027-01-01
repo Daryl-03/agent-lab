@@ -1,0 +1,50 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  background: radial-gradient(ellipse at 50% 30%, #1b1530 0%, #0d0a1a 70%);
+  overflow: hidden;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#game {
+  display: block;
+  border-radius: 10px;
+  box-shadow: 0 18px 70px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  image-rendering: auto;
+  background: #0d0a1a;
+}
+
+#sndBtn {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+  background: rgba(20, 16, 38, 0.72);
+  color: #fff;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: transform 0.12s ease, background 0.12s ease;
+  z-index: 10;
+}
+
+#sndBtn:hover { background: rgba(48, 38, 84, 0.85); transform: scale(1.08); }
+#sndBtn:active { transform: scale(0.94); }
+#sndBtn:focus-visible { outline: 2px solid #ffd166; outline-offset: 2px; }
+
+@media (max-width: 700px) {
+  #sndBtn { width: 36px; height: 36px; font-size: 16px; top: 8px; right: 8px; }
+}
