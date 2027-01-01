@@ -4,65 +4,73 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Glimmer Hollow — A Tiny Platform Adventure</title>
+<link rel="icon" href="assets/icon.svg">
 <style>
-  :root{--ink:#1d1530;--cream:#fff6e3;--gold:#ffd166;--teal:#2ec4b6;--pink:#ff6b9d;
-    --panel:rgba(20,14,40,.88);--line:rgba(255,209,102,.45)}
+  :root{--ink:#241536;--cream:#fff6e3;--gold:#ffd166;--teal:#2ec4b6;--pink:#ff6b9d;--ember:#ff8a3d;
+    --panel:linear-gradient(160deg,rgba(43,28,74,.94),rgba(20,14,40,.94));--line:rgba(255,209,102,.55)}
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{height:100%}
-  body{font-family:"Segoe UI",system-ui,-apple-system,sans-serif;color:var(--cream);
-    background:radial-gradient(1200px 700px at 50% -10%,#3b2a6b 0%,#17102e 55%,#0b0718 100%);
+  body{font-family:"Trebuchet MS","Segoe UI",system-ui,-apple-system,sans-serif;color:var(--cream);
+    background:
+      radial-gradient(700px 420px at 12% 8%,rgba(255,138,61,.16),transparent 60%),
+      radial-gradient(800px 500px at 88% 12%,rgba(46,196,182,.14),transparent 60%),
+      radial-gradient(1200px 700px at 50% -10%,#3b2a6b 0%,#17102e 55%,#0b0718 100%);
     min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:14px 12px 22px}
   header{width:min(960px,100%);display:flex;align-items:baseline;gap:12px;padding:2px 4px 10px;flex-wrap:wrap}
-  header h1{font-size:clamp(22px,4vw,34px);letter-spacing:.06em;font-weight:800;
-    background:linear-gradient(90deg,#ffd166,#ff6b9d,#2ec4b6);-webkit-background-clip:text;background-clip:text;color:transparent}
-  header span{opacity:.75;font-size:13px;letter-spacing:.14em;text-transform:uppercase}
+  header h1{font-family:Georgia,"Times New Roman",serif;font-size:clamp(26px,4.5vw,38px);font-weight:800;letter-spacing:.02em;
+    background:linear-gradient(90deg,#ffe08a,#ff8a3d 45%,#ff6b9d 70%,#2ec4b6);-webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 2px 0 rgba(20,10,35,.9)) drop-shadow(0 4px 14px rgba(255,138,61,.25))}
+  header span{opacity:.8;font-size:12px;letter-spacing:.22em;text-transform:uppercase}
   main{width:min(960px,100%)}
-  #stage{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;
-    box-shadow:0 18px 50px rgba(0,0,0,.55),0 0 0 1px rgba(255,209,102,.25);background:#0b0718}
+  #stage{position:relative;width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;
+    box-shadow:0 18px 50px rgba(0,0,0,.55),0 0 0 1px rgba(255,209,102,.35),0 0 0 5px rgba(20,14,40,.9),0 0 0 6px rgba(255,209,102,.18);background:#0b0718}
   canvas{display:block;width:100%;height:100%}
   #hud{position:absolute;inset:0 0 auto 0;display:flex;gap:8px;align-items:center;padding:10px 12px;
-    background:linear-gradient(180deg,rgba(10,6,24,.72),rgba(10,6,24,0));pointer-events:none;z-index:5;flex-wrap:wrap}
-  #hud .pill{background:rgba(10,6,24,.55);border:1px solid rgba(255,255,255,.14);border-radius:999px;
-    padding:4px 11px;font-size:14px;font-weight:600}
-  #hearts{color:#ff6b9d;letter-spacing:2px;font-size:16px}
-  #dashLabel{color:#2ec4b6;transition:opacity .15s, filter .15s}
-  #dashLabel.spent{opacity:.45;filter:grayscale(.7)}
+    background:linear-gradient(180deg,rgba(10,6,24,.78),rgba(10,6,24,0));pointer-events:none;z-index:5;flex-wrap:wrap}
+  #hud .pill{background:rgba(20,14,40,.72);border:1px solid rgba(255,209,102,.35);border-top:2px solid var(--gold);
+    border-radius:999px;padding:4px 11px;font-size:14px;font-weight:700;backdrop-filter:blur(4px);box-shadow:0 3px 10px rgba(0,0,0,.35)}
+  #hearts{color:#ff8fb3;letter-spacing:2px;font-size:16px;text-shadow:0 0 10px rgba(255,107,157,.8)}
+  #dashLabel{color:#7ef0e0;transition:opacity .15s, filter .15s}
+  #dashLabel[data-ready="1"]{text-shadow:0 0 10px rgba(46,196,182,.9)}
+  #dashLabel.spent{opacity:.45;filter:grayscale(.7);text-shadow:none}
   #hud .spacer{flex:1}
-  .icon-btn{pointer-events:auto;cursor:pointer;background:rgba(10,6,24,.6);color:var(--cream);
-    border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:4px 10px;font-size:15px;line-height:1}
-  .icon-btn:hover{border-color:var(--gold)}
+  .icon-btn{pointer-events:auto;cursor:pointer;background:rgba(20,14,40,.75);color:var(--cream);
+    border:1px solid rgba(255,209,102,.4);border-radius:999px;padding:5px 11px;font-size:15px;line-height:1}
+  .icon-btn:hover{border-color:var(--gold);background:rgba(43,28,74,.9)}
   .overlay{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;
-    background:rgba(8,5,20,.55);backdrop-filter:blur(3px);padding:16px}
+    background:radial-gradient(600px 360px at 50% 45%,rgba(20,14,40,.35),rgba(8,5,20,.62));backdrop-filter:blur(3px);padding:16px}
   .overlay[hidden]{display:none}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px 30px;
-    max-width:520px;width:100%;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.5);
+  .card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:26px 30px;
+    max-width:520px;width:100%;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,209,102,.25);
     max-height:92%;overflow:auto}
-  .card h2{font-size:clamp(26px,5vw,38px);letter-spacing:.04em;margin-bottom:6px}
+  .card::before,.card::after{content:"✦";position:absolute;top:8px;color:var(--gold);font-size:13px;opacity:.8}
+  .card::before{left:12px}.card::after{right:12px}
+  .card h2{font-family:Georgia,"Times New Roman",serif;font-size:clamp(28px,5vw,40px);letter-spacing:.02em;margin-bottom:6px;text-shadow:0 2px 0 rgba(20,10,35,.8)}
   .card h2 em{font-style:normal;color:var(--gold)}
-  .card p{opacity:.9;line-height:1.5;margin:6px 0}
-  .badge{display:inline-block;background:rgba(255,209,102,.15);border:1px solid var(--line);
-    color:var(--gold);border-radius:999px;padding:3px 12px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px}
-  .controls{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;text-align:left;margin:14px auto 4px;
+  .card p{opacity:.92;line-height:1.55;margin:6px 0}
+  .badge{display:inline-block;background:rgba(255,209,102,.14);border:1px solid var(--line);
+    color:var(--gold);border-radius:999px;padding:3px 12px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;margin-bottom:8px}
+  .controls{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;text-align:left;margin:14px auto 4px;
     max-width:360px;font-size:14px;line-height:1.45}
   .controls b{color:var(--gold);font-weight:700;white-space:nowrap}
   .btn{display:inline-block;cursor:pointer;border:1px solid var(--line);border-radius:999px;
     padding:11px 26px;margin:8px 5px 0;font-size:16px;font-weight:700;color:#241a06;
-    background:linear-gradient(180deg,#ffe08a,#ffd166);box-shadow:0 6px 18px rgba(255,209,102,.25)}
-  .btn:hover{filter:brightness(1.08)}
+    background:linear-gradient(180deg,#ffe08a,#ffd166 60%,#ffb347);box-shadow:0 6px 18px rgba(255,209,102,.3),inset 0 1px 0 rgba(255,255,255,.7)}
+  .btn:hover{filter:brightness(1.08);transform:translateY(-1px)}
   .btn.ghost{background:transparent;color:var(--cream);box-shadow:none}
   .btn.ghost:hover{border-color:var(--gold)}
   .stats{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:12px 0 4px}
-  .stats div{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+  .stats div{background:rgba(255,255,255,.07);border:1px solid rgba(255,209,102,.25);
     border-radius:12px;padding:8px 14px;min-width:96px}
-  .stats b{display:block;font-size:22px;color:var(--gold)}
+  .stats b{display:block;font-family:Georgia,serif;font-size:22px;color:var(--gold)}
   .stats span{font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.8}
   #touch{display:none;position:absolute;left:0;right:0;bottom:0;z-index:6;justify-content:space-between;
     padding:0 12px 12px;pointer-events:none}
-  #touch button{pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid rgba(255,255,255,.35);
-    background:rgba(10,6,24,.5);color:#fff;font-size:22px}
+  #touch button{pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid rgba(255,209,102,.5);
+    background:rgba(20,14,40,.65);color:#fff;font-size:22px;backdrop-filter:blur(3px)}
   #touch .group{display:flex;gap:10px}
   @media (pointer:coarse){#touch.playing{display:flex}}
-  footer{width:min(960px,100%);text-align:center;padding-top:10px;opacity:.6;font-size:12px;letter-spacing:.08em}
+  footer{width:min(960px,100%);text-align:center;padding-top:10px;opacity:.65;font-size:12px;letter-spacing:.08em}
   kbd{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-bottom-width:2px;
     border-radius:5px;padding:0 5px;font-family:inherit;font-size:.9em}
 </style>
@@ -94,7 +102,7 @@
       <div class="card">
         <span class="badge">3 levels · No downloads</span>
         <h2>✦ Glimmer <em>Hollow</em></h2>
-        <p>Pip the little glimmer-fox lost her light. Hop across meadows, ember cliffs and crystal night — stomp grubs, dodge spikes, and gather every ✦ mote to light the way home.</p>
+        <p>Pip the ember-fox lost her light — but her wisp <b>Glim</b> still glows beside her. Hop across meadows, ember cliffs and crystal night, stomp grubs, dodge thorns, and gather every ✦ mote to light the way home.</p>
         <div class="controls">
           <b>← → / A D</b><span>Move</span>
           <b>Space / ↑ / W</b><span>Jump (twice in later levels!)</span>
@@ -103,7 +111,7 @@
           <b>R</b><span>Restart level</span>
           <b>M</b><span>Mute sound</span>
         </div>
-        <p style="font-size:13px;opacity:.75">Stomp enemies from above · Flags save your spot · Reach the crystal gate</p>
+        <p style="font-size:13px;opacity:.8">Stomp enemies from above · Lanterns save your spot · Reach the lantern arch</p>
         <button class="btn" id="startBtn" type="button">▶ Start Adventure</button>
       </div>
     </section>
@@ -139,7 +147,7 @@
       <div class="card">
         <span class="badge">Out of hearts</span>
         <h2>The light <em>dims…</em></h2>
-        <p>Don't give up — Pip believes in you.</p>
+        <p>Glim flickers, but Pip believes in you.</p>
         <button class="btn" id="retryBtn" type="button">↻ Try Again</button>
         <button class="btn ghost" id="overMenuBtn" type="button">Menu</button>
       </div>

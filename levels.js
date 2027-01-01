@@ -10,7 +10,10 @@ const LEVELS = [
   {
     name: 'Dawn Meadow', subtitle: 'Warm light, gentle hops',
     doubleJump: false, baseFreq: 261.6,
-    sky: ['#6ec1ff', '#cdeffd', '#ffe9b8'], far: '#8fd08a', mid: '#5da24e',
+    theme: 'meadow', ambient: 'pollen', silhouette: 'pine',
+    sun: '#fff3b0', cloud: 'rgba(255,250,235,.9)', fog: 'rgba(255,233,184,.16)', accent: '#ff8a3d',
+    grassDark: '#4d9438', rockLight: '#b07a44', rockShade: '#5d3a20', flower: '#ff6b9d',
+    sky: ['#5da8f2', '#bfe9ff', '#ffe9b8'], far: '#8fd08a', mid: '#5da24e',
     tileTop: '#69c24a', tileBody: '#8a5a33', tileDark: '#6e4526',
     solids: [
       [0, 13, 12, 2], [15, 13, 10, 2], [28, 13, 12, 2], [43, 13, 17, 2],
@@ -36,7 +39,10 @@ const LEVELS = [
   {
     name: 'Ember Cliffs', subtitle: 'Double-jump unlocked — mind the heat',
     doubleJump: true, baseFreq: 220,
-    sky: ['#2b1a4d', '#8e3a6b', '#ff8a3d'], far: '#5b2f52', mid: '#3d2145',
+    theme: 'ember', ambient: 'ash', silhouette: 'spire',
+    sun: '#ff9d5c', cloud: 'rgba(43,26,77,.55)', fog: 'rgba(255,138,61,.12)', accent: '#ff8a3d',
+    grassDark: '#c96a2a', rockLight: '#7d6488', rockShade: '#362742', flower: '#ffd166',
+    sky: ['#241239', '#8e3a6b', '#ff8a3d'], far: '#5b2f52', mid: '#3d2145',
     tileTop: '#ff9d45', tileBody: '#5d4a68', tileDark: '#463656',
     solids: [
       [0, 13, 10, 2], [14, 13, 8, 2], [27, 13, 9, 2], [42, 13, 10, 2], [58, 13, 14, 2],
@@ -69,7 +75,10 @@ const LEVELS = [
   {
     name: 'Crystal Night', subtitle: 'A final climb under the stars',
     doubleJump: true, baseFreq: 174.6,
-    sky: ['#050b2e', '#14265e', '#2b4a9e'], far: '#232a6e', mid: '#171d52',
+    theme: 'crystal', ambient: 'snow', silhouette: 'crystal',
+    sun: '#f4f1de', cloud: 'rgba(110,231,255,.12)', fog: 'rgba(110,231,255,.10)', accent: '#6ee7ff',
+    grassDark: '#3fb9d8', rockLight: '#4a52a8', rockShade: '#181d49', flower: '#6ee7ff',
+    sky: ['#04082a', '#14265e', '#2b4a9e'], far: '#232a6e', mid: '#171d52',
     tileTop: '#6ee7ff', tileBody: '#2e3370', tileDark: '#21255c',
     solids: [
       [0, 13, 8, 2], [12, 13, 6, 2], [23, 13, 7, 2], [35, 13, 6, 2],
