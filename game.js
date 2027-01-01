@@ -28,6 +28,7 @@ const AudioSys = {
   },
   jump() { this.tone(300, 0.16, 'sine', 0.18, 320); },
   double() { this.tone(420, 0.18, 'sine', 0.16, 380); },
+  dash() { this.tone(950, 0.15, 'sawtooth', 0.07, -700); this.tone(1500, 0.12, 'sine', 0.06, -850, 0.02); },
   collect() { this.tone(880, 0.1, 'triangle', 0.14); this.tone(1318, 0.14, 'triangle', 0.12, 0, 0.05); },
   stomp() { this.tone(200, 0.14, 'square', 0.14, -120); this.tone(520, 0.1, 'sine', 0.1, 0, 0.04); },
   hurt() { this.tone(220, 0.25, 'sawtooth', 0.14, -140); },
@@ -63,6 +64,7 @@ addEventListener('keydown', e => {
     if (!keys.has(KEYMAP[e.code])) keys.add(KEYMAP[e.code]);
     if (KEYMAP[e.code] === 'jump') game.jumpBuffered = 0.12;
   }
+  if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && game.state === 'playing') game.dashBuffered = 0.12;
   if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
   if (e.code === 'KeyR' && (game.state === 'playing' || game.state === 'paused')) restartLevel();
   if (e.code === 'KeyM') AudioSys.toggleMute();
@@ -84,8 +86,8 @@ const game = {
   state: 'menu', levelIndex: 0, score: 0, scoreAtLevelStart: 0, totalMotes: 0, totalTime: 0,
   hearts: 3, levelTime: 0, camX: 0, camY: 0, shake: 0, time: 0,
   grid: [], width: 0, player: null, enemies: [], motes: [], heartsP: [], checkpoints: [],
-  platforms: [], particles: [], floaters: [], goal: null, respawn: null,
-  jumpBuffered: 0, jumpHeld: false
+  platforms: [], particles: [], floaters: [], dashTrail: [], goal: null, respawn: null,
+  jumpBuffered: 0, jumpHeld: false, dashBuffered: 0
 };
 
 function show(id) { ['menu', 'pause', 'levelDone', 'gameOver', 'victory'].forEach(o => $(o).hidden = o !== id); if (!id) ['menu', 'pause', 'levelDone', 'gameOver', 'victory'].forEach(o => $(o).hidden = true); }
@@ -102,6 +104,12 @@ function updateHUD() {
   $('moteLabel').textContent = '✦ ' + game.motes.filter(m => m.taken).length + ' / ' + game.motes.length;
   $('scoreLabel').textContent = 'Score ' + game.score;
   $('timeLabel').textContent = fmtTime(game.levelTime);
+  const dashEl = $('dashLabel');
+  if (dashEl && game.player) {
+    dashEl.textContent = game.player.dashAvailable ? '💨 Dash' : '💨 Dash ···';
+    dashEl.classList.toggle('spent', !game.player.dashAvailable);
+    dashEl.title = game.player.dashAvailable ? 'Air dash ready — press Shift mid-air' : 'Air dash spent — land to recharge';
+  }
 }
 function spawnAt(tile, w, h) { return { x: tile[0] * TILE + (TILE - w) / 2, y: (tile[1] + 1) * TILE - h, w, h }; }
 
@@ -118,7 +126,8 @@ function loadLevel(idx, keepScore = true) {
   L.spikes.forEach(([x, y, w]) => { for (let i = x; i < x + w; i++) put(i, y, '^'); });
   game.player = Object.assign(spawnAt(L.spawn, 26, 30), {
     vx: 0, vy: 0, onGround: false, coyote: 0, jumps: 0, face: 1, runPhase: 0,
-    invuln: 0, landTimer: 0, wasGround: false, standingPlat: null
+    invuln: 0, landTimer: 0, wasGround: false, standingPlat: null,
+    dashAvailable: true, dashTimer: 0, dashDir: 1
   });
   game.respawn = { x: game.player.x, y: game.player.y };
   game.enemies = L.enemies.map(e => {
@@ -130,7 +139,7 @@ function loadLevel(idx, keepScore = true) {
   game.checkpoints = L.checkpoints.map(([x, y]) => ({ x: x * TILE + 16, y: (y + 1) * TILE, on: false, ty: y }));
   game.platforms = L.platforms.map(p => ({ ...p, px: p.x * TILE, py: p.y * TILE, dx: 0, dy: 0, dir: 1 }));
   game.goal = { x: L.goal[0] * TILE + 16, y: (L.goal[1] + 1) * TILE, phase: 0 };
-  game.particles = []; game.floaters = [];
+  game.particles = []; game.floaters = []; game.dashTrail = []; game.dashBuffered = 0;
   game.camX = clamp(game.player.x - VIEW_W / 2, 0, Math.max(0, game.width * TILE - VIEW_W));
   game.camY = 0; game.shake = 0;
   updateHUD();
@@ -200,12 +209,13 @@ function hurtPlayer(fromX) {
   game.hearts--; AudioSys.hurt(); game.shake = 8;
   burst(p.x + p.w / 2, p.y + p.h / 2, 14, ['#ff6b9d', '#ffd166', '#ffffff'], 240, 4, 400, 0.5);
   if (game.hearts <= 0) { game.state = 'dying'; setTimeout(() => { if (game.state === 'dying') { AudioSys.gameOver(); setState('gameOver'); } }, 700); return; }
-  p.invuln = 1.2; p.vy = -420; p.vx = (p.x + p.w / 2 < fromX ? -1 : 1) * 220;
+  p.invuln = 1.2; p.vy = -420; p.vx = (p.x + p.w / 2 < fromX ? -1 : 1) * 220; p.dashTimer = 0; // a hit interrupts a dash
   updateHUD();
 }
 function respawnPlayer() {
   const p = game.player;
   p.x = game.respawn.x; p.y = game.respawn.y; p.vx = 0; p.vy = 0; p.invuln = 1.2; p.jumps = 0;
+  p.dashAvailable = true; p.dashTimer = 0;
   game.camX = clamp(p.x - VIEW_W / 2, 0, Math.max(0, game.width * TILE - VIEW_W));
 }
 function updatePlayer(dt) {
@@ -214,26 +224,48 @@ function updatePlayer(dt) {
   const jumpDown = keys.has('jump') || touchHeld.jump;
   // carry by moving platform
   if (p.standingPlat) { p.x += p.standingPlat.dx; p.y += p.standingPlat.dy; }
-  const maxSpeed = 285, accel = p.onGround ? 2600 : 1900;
-  if (left && !right) { p.vx = Math.max(p.vx - accel * dt, -maxSpeed); p.face = -1; }
-  else if (right && !left) { p.vx = Math.min(p.vx + accel * dt, maxSpeed); p.face = 1; }
-  else { const f = p.onGround ? 2200 : 300; p.vx = Math.abs(p.vx) <= f * dt ? 0 : p.vx - Math.sign(p.vx) * f * dt; }
+  const wasAirborne = !p.onGround; // dash may only start if already airborne this frame
+  if (p.dashTimer > 0) {
+    p.vx = p.dashDir * 520; // hold dash speed; horizontal input must not fight it
+  } else {
+    const maxSpeed = 285, accel = p.onGround ? 2600 : 1900;
+    if (left && !right) { p.vx = Math.max(p.vx - accel * dt, -maxSpeed); p.face = -1; }
+    else if (right && !left) { p.vx = Math.min(p.vx + accel * dt, maxSpeed); p.face = 1; }
+    else { const f = p.onGround ? 2200 : 300; p.vx = Math.abs(p.vx) <= f * dt ? 0 : p.vx - Math.sign(p.vx) * f * dt; }
+  }
   if (p.onGround) { p.coyote = 0.1; p.jumps = 0; } else p.coyote -= dt;
   if (game.jumpBuffered > 0) game.jumpBuffered -= dt;
   if (game.jumpBuffered > 0 && (p.onGround || p.coyote > 0)) {
-    p.vy = -735; p.onGround = false; p.coyote = 0; game.jumpBuffered = 0; p.jumps = 1; AudioSys.jump();
+    p.vy = -735; p.onGround = false; p.coyote = 0; game.jumpBuffered = 0; p.jumps = 1; p.dashTimer = 0; AudioSys.jump();
     dust(p.x + p.w / 2, p.y + p.h, 5);
   } else if (game.jumpBuffered > 0 && L.doubleJump && p.jumps === 1) {
-    p.vy = -660; game.jumpBuffered = 0; p.jumps = 2; AudioSys.double();
+    p.vy = -660; game.jumpBuffered = 0; p.jumps = 2; p.dashTimer = 0; AudioSys.double();
     burst(p.x + p.w / 2, p.y + p.h, 10, ['#2ec4b6', '#ffffff', '#ffd166'], 150, 3, 200, 0.4);
   }
-  if (!jumpDown && p.vy < -220) p.vy = -220; // variable jump height
-  p.vy = Math.min(p.vy + 1900 * dt, 950);
+  // Air dash: one per airborne sequence, 150ms, gravity suspended.
+  if (game.dashBuffered > 0) game.dashBuffered -= dt;
+  if (game.dashBuffered > 0 && wasAirborne && !p.onGround && p.dashAvailable && p.dashTimer <= 0) {
+    p.dashTimer = 0.15; p.dashAvailable = false; p.dashDir = p.face;
+    p.vx = p.dashDir * 520; p.vy = 0; game.dashBuffered = 0; AudioSys.dash();
+    burst(p.x + p.w / 2 - p.dashDir * 12, p.y + p.h / 2, 6, ['#2ec4b6', '#ffd166', '#ffffff'], 140, 3, 0, 0.3);
+  }
+  const dashing = p.dashTimer > 0;
+  if (dashing) { p.dashTimer -= dt; p.vy = 0; } // gravity suspended during the dash
+  else {
+    if (!jumpDown && p.vy < -220) p.vy = -220; // variable jump height
+    p.vy = Math.min(p.vy + 1900 * dt, 950);
+  }
   const prevX = p.x, prevY = p.y, wasGround = p.onGround, fallSpeed = p.vy;
   p.onGround = false;
   p.x += p.vx * dt; collideTiles(p, prevX, prevY, false);
+  if (dashing && p.vx === 0) p.dashTimer = 0; // a wall stopped the dash — collisions still apply
   p.y += p.vy * dt; collideTiles(p, prevX, prevY, true);
   if (p.vy >= 0) collidePlatforms(p, prevY);
+  if (p.onGround) { p.dashAvailable = true; p.dashTimer = 0; } // landing restores the dash
+  if (dashing && p.dashTimer > 0) {
+    game.dashTrail.push({ x: p.x, y: p.y, face: p.face, life: 0.32, max: 0.32 });
+    game.particles.push({ x: p.x + p.w / 2 - p.dashDir * 14, y: p.y + p.h / 2, vx: -p.dashDir * 120, vy: (Math.random() - 0.5) * 40, life: 0.3, max: 0.3, size: 3, color: '#2ec4b6', grav: 0, shape: 'spark' });
+  }
   if (p.onGround && !wasGround && fallSpeed > 420) { dust(p.x + p.w / 2, p.y + p.h, 7); p.landTimer = 0.12; }
   if (p.onGround) p.landTimer = Math.max(0, p.landTimer - dt);
   if (Math.abs(p.vx) > 20 && p.onGround) p.runPhase += dt * Math.abs(p.vx) * 0.055;
@@ -348,6 +380,8 @@ function update(dt) {
   game.particles = game.particles.filter(pt => pt.life > 0);
   for (const f of game.floaters) { f.life -= dt; f.y -= 34 * dt; }
   game.floaters = game.floaters.filter(f => f.life > 0);
+  for (const g of game.dashTrail) g.life -= dt;
+  game.dashTrail = game.dashTrail.filter(g => g.life > 0);
   const targetX = clamp(game.player.x + game.player.w / 2 - VIEW_W / 2, 0, Math.max(0, game.width * TILE - VIEW_W));
   game.camX = lerp(game.camX, targetX, 1 - Math.pow(0.0015, dt));
   game.camY = clamp(game.player.y - VIEW_H * 0.55, 0, Math.max(0, ROWS * TILE - VIEW_H));
@@ -525,6 +559,17 @@ function drawParticles() {
   }
   ctx.globalAlpha = 1;
 }
+function drawDashTrail() {
+  for (const g of game.dashTrail) {
+    const a = clamp(g.life / g.max, 0, 1) * 0.55;
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(g.x - game.camX + 13, g.y - game.camY + 30); ctx.scale(g.face, 1);
+    ctx.fillStyle = '#2ec4b6'; ctx.beginPath(); ctx.ellipse(0, -14, 11, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(9, -24, 8.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(0, -14, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
 function render() {
   const L = LEVELS[game.levelIndex];
   ctx.save();
@@ -533,7 +578,7 @@ function render() {
   for (let ty = 0; ty < ROWS; ty++) for (let tx = 0; tx < game.width; tx++) { const ch = game.grid[ty][tx]; if (ch !== '.') drawTile(tx, ty, ch, L); }
   drawPlatforms(); drawCollectibles();
   for (const e of game.enemies) if (e.alive) drawEnemy(e);
-  drawPlayer(); drawParticles();
+  drawDashTrail(); drawPlayer(); drawParticles();
   ctx.restore();
 }
 
