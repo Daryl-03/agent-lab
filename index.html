@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Cadence — a quiet, local typing speed test. No accounts, no tracking.">
+  <title>Cadence — Typing Speed Test</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <script>
+    // Set the initial theme before first paint: stored preference, else system.
+    try {
+      var p = JSON.parse(localStorage.getItem('typing-test:prefs:v1') || 'null');
+      var t = (p && (p.theme === 'light' || p.theme === 'dark'))
+        ? p.theme
+        : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = t;
+    } catch (e) {
+      document.documentElement.dataset.theme =
+        window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">⌁</span>
+      <span class="brand-name">Cadence</span>
+    </div>
+    <button type="button" id="theme-toggle" aria-label="Toggle dark theme" aria-pressed="false">
+      Theme
+    </button>
+  </header>
+
+  <main class="layout">
+    <section class="config" aria-label="Test settings">
+      <div class="control-group" role="group" aria-label="Duration">
+        <span class="group-label" id="duration-label">Duration</span>
+        <div class="pills" role="group" aria-labelledby="duration-label">
+          <button type="button" class="pill" data-duration="15" aria-pressed="false">15s</button>
+          <button type="button" class="pill" data-duration="30" aria-pressed="false">30s</button>
+          <button type="button" class="pill" data-duration="60" aria-pressed="false">60s</button>
+          <button type="button" class="pill" data-duration="120" aria-pressed="false">120s</button>
+        </div>
+      </div>
+      <div class="control-group" role="group" aria-label="Language">
+        <span class="group-label" id="language-label">Language</span>
+        <div class="pills" role="group" aria-labelledby="language-label">
+          <button type="button" class="pill" data-language="en" aria-pressed="false">English</button>
+          <button type="button" class="pill" data-language="fr" aria-pressed="false">Français</button>
+        </div>
+      </div>
+      <p class="best-display" id="best-display" aria-live="polite">No personal best yet.</p>
+    </section>
+
+    <section class="stats" aria-label="Live statistics">
+      <div class="stat stat-time">
+        <span class="stat-value" id="countdown">30</span>
+        <span class="stat-label">seconds left</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value" id="live-wpm">0</span>
+        <span class="stat-label">wpm</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value" id="live-raw">0</span>
+        <span class="stat-label">raw wpm</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value" id="live-accuracy">0.0%</span>
+        <span class="stat-label">accuracy</span>
+      </div>
+    </section>
+
+    <section class="stage" id="stage" aria-label="Typing stage">
+      <div id="typing-view">
+        <p class="hint" id="hint">Start typing — the timer begins on your first keystroke.</p>
+        <div class="viewport" id="viewport">
+          <div class="text" id="text"></div>
+          <div class="caret" id="caret" aria-hidden="true"></div>
+        </div>
+        <input
+          id="typing-input"
+          class="visually-hidden-input"
+          type="text"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck="false"
+          aria-label="Typing input"
+        >
+      </div>
+
+      <div id="results" hidden>
+        <h2 class="results-heading">Results</h2>
+        <p class="results-summary" id="results-summary" aria-live="polite"></p>
+        <p class="badge" id="new-best-badge" hidden>New personal best</p>
+        <dl class="results-grid">
+          <div><dt>WPM</dt><dd id="result-wpm">0</dd></div>
+          <div><dt>Raw WPM</dt><dd id="result-raw">0</dd></div>
+          <div><dt>Accuracy</dt><dd id="result-accuracy">0.0%</dd></div>
+          <div><dt>Correct</dt><dd id="result-correct">0</dd></div>
+          <div><dt>Incorrect</dt><dd id="result-incorrect">0</dd></div>
+          <div><dt>Total typed</dt><dd id="result-total">0</dd></div>
+          <div><dt>Elapsed</dt><dd id="result-elapsed">0s</dd></div>
+          <div><dt>Duration</dt><dd id="result-duration">30s</dd></div>
+          <div><dt>Language</dt><dd id="result-language">English</dd></div>
+        </dl>
+        <div class="graph-wrap" id="graph-wrap"></div>
+        <p class="visually-hidden" id="graph-summary"></p>
+        <button type="button" class="restart-button" id="restart-button">Restart test</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Shortcuts: <kbd>Tab</kbd> restart (while typing) · <kbd>Esc</kbd> restart · <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> restart</p>
+    <p>All data stays in this browser. No network, no accounts.</p>
+  </footer>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

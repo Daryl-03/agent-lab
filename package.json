@@ -1,0 +1,9 @@
+{
+  "name": "cadence-typing-test",
+  "version": "1.0.0",
+  "description": "Cadence — a local-only typing speed test",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
