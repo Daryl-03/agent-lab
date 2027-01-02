@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Cadence — a minimal, distraction-free typing speed test. WPM, accuracy, personal bests, English & French." />
+  <title>cadence. — typing speed test</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script>
+    // Apply persisted theme before first paint to avoid a flash.
+    try {
+      const saved = JSON.parse(localStorage.getItem('cadence:prefs:v1') || '{}');
+      if (saved.theme) document.documentElement.dataset.theme = saved.theme;
+      else if (!saved.theme && window.matchMedia('(prefers-color-scheme: light)').matches) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    } catch (_) { /* storage unavailable: keep dark default */ }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#testArea">Skip to test</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">⌁</span>
+      <span class="brand-name">cadence<span class="brand-dot">.</span></span>
+      <span class="brand-tag">typing, in rhythm</span>
+    </div>
+    <nav class="top-actions" aria-label="App">
+      <button type="button" id="historyBtn" class="ghost-btn" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 6.7M3 12V7m0 5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        History
+      </button>
+      <button type="button" id="themeBtn" class="icon-btn" aria-label="Switch to light theme" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 13.5A8 8 0 1 1 10.5 4 6.5 6.5 0 0 0 20 13.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      </button>
+    </nav>
+  </header>
+
+  <main class="shell">
+    <!-- Config -->
+    <section class="config" aria-label="Test configuration">
+      <div class="config-row">
+        <div class="segmented" role="group" aria-label="Duration" id="durationGroup">
+          <button type="button" data-duration="15" aria-pressed="false">15</button>
+          <button type="button" data-duration="30" aria-pressed="false">30</button>
+          <button type="button" data-duration="60" aria-pressed="false">60</button>
+          <button type="button" data-duration="120" aria-pressed="false">120</button>
+          <span class="segment-label">sec</span>
+        </div>
+        <div class="segmented" role="group" aria-label="Language" id="languageGroup">
+          <button type="button" data-language="en" aria-pressed="false">EN</button>
+          <button type="button" data-language="fr" aria-pressed="false">FR</button>
+          <span class="segment-label">lang</span>
+        </div>
+      </div>
+      <p class="pb-hint" id="pbHint" hidden></p>
+    </section>
+
+    <!-- Test view -->
+    <section id="testView" aria-label="Typing test">
+      <div class="hud">
+        <div class="hud-stat hud-timer">
+          <span id="timerDisplay" class="hud-value">60</span>
+          <span class="hud-label">seconds</span>
+        </div>
+        <div class="hud-stat">
+          <span id="liveWpm" class="hud-value">0</span>
+          <span class="hud-label">wpm</span>
+        </div>
+        <div class="hud-stat">
+          <span id="liveAccuracy" class="hud-value">100%</span>
+          <span class="hud-label">accuracy</span>
+        </div>
+        <div class="hud-stat hud-best">
+          <span id="liveBest" class="hud-value">—</span>
+          <span class="hud-label">personal best</span>
+        </div>
+      </div>
+      <div class="progress" aria-hidden="true"><div id="progressBar" class="progress-fill"></div></div>
+
+      <div id="testArea" class="test-area" tabindex="-1">
+        <p id="idleHint" class="idle-hint">click here and start typing — the clock starts on your first keystroke</p>
+        <div id="textScroller" class="text-scroller">
+          <div id="words" class="words" lang="en"></div>
+        </div>
+      </div>
+
+      <div class="test-footer">
+        <button type="button" id="restartBtn" class="accent-btn">↻&nbsp; Restart</button>
+        <p class="shortcuts">
+          <kbd>Tab</kbd> + <kbd>Enter</kbd> restart &nbsp;·&nbsp;
+          <kbd>Esc</kbd> reset &nbsp;·&nbsp;
+          <kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd> restart
+        </p>
+      </div>
+    </section>
+
+    <!-- Results view -->
+    <section id="resultsView" hidden aria-label="Results">
+      <p id="pbBanner" class="pb-banner" hidden>★ new personal best for <span id="pbBannerDetail"></span></p>
+      <div class="results-hero">
+        <p class="results-label">words per minute</p>
+        <p class="results-wpm"><span id="resultWpm">0</span><span class="results-wpm-unit">wpm</span></p>
+        <p class="results-sub" id="resultSub"></p>
+      </div>
+
+      <dl class="metric-grid">
+        <div class="metric"><dt>Raw WPM</dt><dd id="resultRaw">0</dd></div>
+        <div class="metric"><dt>Accuracy</dt><dd id="resultAccuracy">0%</dd></div>
+        <div class="metric"><dt>Consistency</dt><dd id="resultConsistency">0%</dd></div>
+        <div class="metric"><dt>Correct / Errors</dt><dd id="resultChars">0 / 0</dd></div>
+        <div class="metric"><dt>Duration</dt><dd id="resultDuration">60s</dd></div>
+        <div class="metric"><dt>Language</dt><dd id="resultLanguage">English</dd></div>
+      </dl>
+
+      <div class="chart-card">
+        <div class="chart-head">
+          <h2>Speed over time</h2>
+          <p class="chart-legend">
+            <span class="legend-item"><span class="swatch swatch-wpm"></span>WPM</span>
+            <span class="legend-item"><span class="swatch swatch-raw"></span>Raw WPM</span>
+          </p>
+        </div>
+        <div class="chart-wrap">
+          <div id="chartTooltip" class="chart-tooltip" hidden></div>
+          <div id="chartMount"></div>
+        </div>
+        <p class="chart-note">Cumulative WPM sampled every second. Hover the chart to inspect a second.</p>
+      </div>
+
+      <div class="results-actions">
+        <button type="button" id="resultsRestartBtn" class="accent-btn">↻&nbsp; Try again</button>
+        <button type="button" id="resultsHistoryBtn" class="ghost-btn">View history</button>
+      </div>
+    </section>
+
+    <!-- History view -->
+    <section id="historyView" hidden aria-label="History and personal bests">
+      <div class="history-head">
+        <h2>Personal bests</h2>
+        <button type="button" id="backToTestBtn" class="ghost-btn">← Back to test</button>
+      </div>
+      <div id="pbGrid" class="pb-grid"></div>
+      <div class="history-head">
+        <h2>Test history</h2>
+        <button type="button" id="clearHistoryBtn" class="ghost-btn danger">Clear history</button>
+      </div>
+      <p id="historyEmpty" class="empty-state" hidden>No tests yet. Take a test and it will appear here.</p>
+      <div class="table-wrap">
+        <table class="history-table">
+          <thead>
+            <tr><th>Date</th><th>Duration</th><th>Lang</th><th>WPM</th><th>Raw</th><th>Accuracy</th><th>Consistency</th></tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>cadence. runs entirely in your browser — no account, no server. History is stored locally.</p>
+      <p>WPM = (correct characters ÷ 5) ÷ minutes · Raw counts every typed character · Accuracy counts every keystroke.</p>
+    </footer>
+  </main>
+
+  <input id="hiddenInput" class="hidden-input" type="text" autocomplete="off" autocapitalize="off"
+         autocorrect="off" spellcheck="false" aria-label="Typing input" aria-describedby="idleHint" />
+
+  <script src="js/core.js"></script>
+  <script src="js/words.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
