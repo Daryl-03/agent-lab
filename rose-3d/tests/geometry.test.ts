@@ -85,23 +85,53 @@ test('stem top meets the head (no head-to-stem gap)', () => {
   const stemYs = particles.filter((p) => p.layer === 'stem').map((p) => p.openPos[1]);
   assert.ok(Math.max(...stemYs) >= 0, `stem top ${Math.max(...stemYs)}`);
   assert.ok(Math.min(...stemYs) <= -3.1, `stem bottom ${Math.min(...stemYs)}`);
-  // The head underside sits above the stem top: stem reaches into it,
-  // petal droop is NOT what meets the stem.
+  // Correction cycle 3 (F1): the outer skirt now reaches down toward
+  // the stem top to fill the underside, but no particle hangs below
+  // the stem-top line as a stray strand.
   const outerMinY = Math.min(...particles.filter((p) => p.layer === 'outer').map((p) => p.openPos[1]));
-  assert.ok(outerMinY > 0.4, `outer tip y ${outerMinY} should stay in the dome, not hang`);
+  assert.ok(outerMinY > -0.1, `outer tip y ${outerMinY} hangs below the stem top`);
 });
 
-test('open head is a thick dome: tips stay high, radial extent is large', () => {
+test('open head is a thick side-view dome with a filled underside', () => {
   const { particles } = generateRoseParticles(42);
   const minY = (layer: LayerId) => Math.min(...particles.filter((p) => p.layer === layer).map((p) => p.openPos[1]));
   const maxY = (layer: LayerId) => Math.max(...particles.filter((p) => p.layer === layer).map((p) => p.openPos[1]));
-  assert.ok(minY('outer') > 0.55, `outer min y ${minY('outer')}`);
-  assert.ok(minY('middle') > 0.75, `middle min y ${minY('middle')}`);
-  assert.ok(minY('inner') > 0.95, `inner min y ${minY('inner')}`);
+  const fracBelow = (layer: LayerId, y: number) => {
+    const ps = particles.filter((p) => p.layer === layer);
+    return ps.filter((p) => p.openPos[1] < y).length / ps.length;
+  };
+  // Outer skirt drops well below the old 0.55 floor (filled underside)
+  // without hanging strands; middle drops moderately; inner stays high.
+  assert.ok(minY('outer') < 0.45, `outer min y ${minY('outer')} should fill the underside`);
+  assert.ok(minY('middle') < 0.85 && minY('middle') > 0.3, `middle min y ${minY('middle')}`);
+  assert.ok(minY('inner') > 1.0, `inner min y ${minY('inner')}`);
+  assert.ok(fracBelow('outer', 0.8) > 0.18, `outer below 0.8: ${fracBelow('outer', 0.8)}`);
+  assert.ok(fracBelow('outer', 1.0) > 0.35, `outer below 1.0: ${fracBelow('outer', 1.0)}`);
+  assert.ok(fracBelow('middle', 1.0) > 0.25, `middle below 1.0: ${fracBelow('middle', 1.0)}`);
   assert.ok(maxY('outer') < 2.0 && maxY('inner') < 2.0, 'head top in frame');
   assert.ok(maxRadial(particles, 'outer', 'openPos') >= 2.0, `outer max radial ${maxRadial(particles, 'outer', 'openPos')}`);
-  // Dome thickness: top of head well above the outer rim.
-  assert.ok(maxY('inner') - minY('outer') > 0.9, 'thick layered dome');
+  // Dome thickness: top of head well above the outer skirt.
+  assert.ok(maxY('inner') - minY('outer') > 1.3, 'thick layered dome');
+  // The lowest outer mass is at the rim (large radial), not a central
+  // hanging strand: rim particles are low on average.
+  const rim = particles.filter((p) => p.layer === 'outer' && radial(p, 'openPos') > 1.9);
+  assert.ok(rim.length > 100, `rim count ${rim.length}`);
+  const rimMeanY = rim.reduce((s, p) => s + p.openPos[1], 0) / rim.length;
+  assert.ok(rimMeanY < 0.9, `outer rim mean y ${rimMeanY}`);
+  assert.ok(rim.filter((p) => p.openPos[1] < 0.8).length > rim.length * 0.4, 'rim is the low skirt');
+});
+
+test('outer/middle tips lift in bud and drop in open (orientation, not scale)', () => {
+  const { particles } = generateRoseParticles(42);
+  for (const [layer, minRadial, threshold] of [
+    ['outer', 1.9, 0.6],
+    ['middle', 1.5, 0.4],
+  ] as const) {
+    const tips = particles.filter((p) => p.layer === layer && radial(p, 'openPos') > minRadial);
+    assert.ok(tips.length > 50, `${layer} tips ${tips.length}`);
+    const meanDrop = tips.reduce((s, p) => s + (p.budPos[1] - p.openPos[1]), 0) / tips.length;
+    assert.ok(meanDrop > threshold, `${layer} tip bud-open y ${meanDrop}`);
+  }
 });
 
 test('bud is an upright rolled cup, diverging in orientation from open', () => {

@@ -132,19 +132,23 @@ export function createRoseScene(container: HTMLElement, options: RoseSceneOption
   let lastFrame = performance.now();
 
   // --- framing + zoom ---------------------------------------------------
-  // Base (zoom=1) framing is top-anchored and fits BOTH the head top
-  // (y~2.0) and the stem base (y~-3.2): the visible window at z=0 spans
-  // topY..bottomY. Wide screens need a steep downward tilt to fit that
-  // span at a distance where the head (half-radius ~2.15) still fills
-  // ~60% of the width; portrait screens are width-driven, so the head
-  // fills ~75% of the width and the head stays anchored at the top.
+  // Base (zoom=1) framing fits BOTH the head top (y~2.0) and the stem
+  // base (y~-3.2): the visible window at z=0 spans topY..bottomY.
+  // Cycle 3 (F1): the tilt is now gentle (front/side view, ~12 deg
+  // landscape, ~5 deg portrait) so the dome reads from the side with
+  // its underside skirt, not as a top-down disc. Landscape stays
+  // top-anchored (head at top, stem base near the bottom); portrait
+  // is centred vertically instead, because a width-driven distance
+  // makes a top-anchored window expand far below the stem base.
   let baseDist = 6;
   let baseTiltDeg = 20;
-  let baseTopY = 2.08;
-  // -3.42 (was -3.32): the lower leaf tip / stem base reached the
-  // bottom edge (green maxY = frame height) because forward-curling
-  // points project lower than the z=0 plane. Extra margin fits them.
-  let baseBottomY = -3.42;
+  // Actual extremes: head top 1.94, stem base -3.21, leaf -3.12.
+  // Margins are kept for front (positive-z) points, which project
+  // beyond the z=0 fit window; tightening from 2.08/-3.42 to
+  // 2.03/-3.32 recovers a little head width lost to the gentler
+  // cycle-3 tilt without cropping the stem base.
+  let baseTopY = 2.03;
+  let baseBottomY = -3.32;
   let baseLookY = 0;
   let baseCamY = 2.5;
   let baseXHalf = 3.5;
@@ -187,19 +191,29 @@ export function createRoseScene(container: HTMLElement, options: RoseSceneOption
     baseAspect = aspect;
     camera.aspect = aspect;
     const tan21 = Math.tan(THREE.MathUtils.degToRad(21));
-    // Second iteration: 8+14*aspect (30 deg at 1440) looked down
-    // onto the dome too steeply — flat/disc-like. Gentler tilt shows
-    // the dome's side/thickness while the fit window still anchors
-    // the head top and stem base.
-    const tiltDeg = THREE.MathUtils.clamp(6 + 12 * aspect, 10, 26);
+    // Cycle 3 (F1): front/side view. The previous 6+12*aspect tilt
+    // (~22 deg at 1440) still looked down onto the head as a disc;
+    // 2+6*aspect (~12 deg landscape, ~5 deg portrait) shows the
+    // dome's side and its low outer skirt.
+    const tiltDeg = THREE.MathUtils.clamp(2 + 6 * aspect, 4, 14);
     const distHeight = (baseTopY - baseBottomY)
       / (Math.tan(THREE.MathUtils.degToRad(tiltDeg + 21)) - Math.tan(THREE.MathUtils.degToRad(tiltDeg - 21)));
-    const targetHalfWidth = aspect >= 1.2 ? 3.3 : 2.9;
+    const targetHalfWidth = aspect >= 1.2 ? 3.3 : aspect < 1.0 ? 2.6 : 2.9;
     const distWidth = targetHalfWidth * Math.cos(THREE.MathUtils.degToRad(tiltDeg)) / (tan21 * aspect);
     baseDist = Math.max(distHeight, distWidth);
     baseTiltDeg = tiltDeg;
-    baseCamY = baseTopY + baseDist * Math.tan(THREE.MathUtils.degToRad(tiltDeg - 21));
-    baseLookY = baseCamY - baseDist * Math.tan(THREE.MathUtils.degToRad(tiltDeg));
+    if (aspect < 1.0) {
+      // Centred vertical fit: midpoint of the visible top/bottom at
+      // z=0 equals the rose centre (midpoint of topY/bottomY), so
+      // empty black is split top/bottom instead of piling below the
+      // stem base, and the head top clears the title overlay.
+      const centre = (baseTopY + baseBottomY) / 2;
+      baseCamY = centre - baseDist * (Math.tan(THREE.MathUtils.degToRad(21 - tiltDeg)) - Math.tan(THREE.MathUtils.degToRad(21 + tiltDeg))) / 2;
+      baseLookY = baseCamY - baseDist * Math.tan(THREE.MathUtils.degToRad(tiltDeg));
+    } else {
+      baseCamY = baseTopY + baseDist * Math.tan(THREE.MathUtils.degToRad(tiltDeg - 21));
+      baseLookY = baseCamY - baseDist * Math.tan(THREE.MathUtils.degToRad(tiltDeg));
+    }
     baseXHalf = (baseDist * tan21 * aspect) / Math.cos(THREE.MathUtils.degToRad(tiltDeg));
     positionCamera();
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);

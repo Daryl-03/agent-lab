@@ -46,10 +46,15 @@ export interface RoseParticles {
 export const BLOOM_MS = 4500;
 
 export const LAYER_TIMING: Record<LayerId, { delay: number; duration: number }> = {
-  outer: { delay: 0, duration: 0.8 },
-  middle: { delay: 0.12, duration: 0.75 },
-  inner: { delay: 0.25, duration: 0.65 },
-  spiral: { delay: 0.42, duration: 0.58 },
+  // Correction cycle 3 (F3): windows pushed later / longer so at
+  // global bloom 0.5 the spiral is untouched, inner is <25% open,
+  // middle <45% and outer only ~half open. Mid->open therefore
+  // continues rolling tips outward and down, instead of only
+  // growing a disc that is already open at mid. All end by 1.0.
+  outer: { delay: 0, duration: 0.95 },
+  middle: { delay: 0.18, duration: 0.82 },
+  inner: { delay: 0.35, duration: 0.65 },
+  spiral: { delay: 0.55, duration: 0.45 },
   stem: { delay: 0, duration: 1 },
   leaf: { delay: 0, duration: 1 },
 };
@@ -125,9 +130,10 @@ function petalPosition(
 ): Vec3 {
   const er = [Math.cos(theta), Math.sin(theta)] as const; // radial in XZ
   const et = [-Math.sin(theta), Math.cos(theta)] as const; // tangential in XZ
-  // Broad across most of the petal, pointed only at the very tip, so
-  // neighbouring petals overlap instead of leaving black gaps.
-  const widthAt = ring.width * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.85)), 0.7);
+  // Broad across most of the petal, with a minimum tip width so the
+  // rim is a blunt overlapping skirt sheet, not a pointed icicle
+  // strand (cycle 3, F1: hanging left tip / scalloped underside).
+  const widthAt = ring.width * Math.max(0.32, Math.pow(Math.sin(Math.PI * Math.pow(u, 0.9)), 0.6));
   // Restored ruffle: the reference is a thick, layered, ruffled dome.
   // The wave is in y only (plus a small tangential ripple below), so
   // crests stay separated sheets instead of folding into streaks.
@@ -135,18 +141,22 @@ function petalPosition(
   // Cupping: edges lift upward/outward across the whole petal, so tips
   // cup open instead of hanging as pointed icicles.
   const edgeCurl = 0.18 * v * v * (0.4 + u);
-  // Open pose: a gently sloping, cupped sheet. Droop is moderate and
-  // spread along the petal (u^1.0, second iteration: u^1.5 read as a
-  // flat disc because the rim stayed as high as the top); the tip
-  // lifts slightly instead of dropping, and radial extent is kept
-  // (no curl-under). The head underside therefore stays high
-  // (~0.85 for the outer ring) — the stem top (y=0.15) meets the
-  // head from below, droop does not.
+  // Open pose (cycle 3, F1): a cupped sheet whose droop is
+  // late-weighted (u^1.25) so the crown stays high while the rim
+  // drops into a skirt. Lower baseY + larger droop on the outer
+  // ring fills the underside with broad pink mass at large radial
+  // distance — a side-view dome, not a top-down disc. The tip lift
+  // is small (no crest ridge / hanging-tip curl), and radial
+  // extent is kept (only a 0.03 tip pull-in, no curl-under).
   const tipT = clamp((u - 0.55) / 0.45, 0, 1);
-  const yProfile = ring.baseY - ring.droop * Math.pow(u, 1.0) + ring.rise * Math.sin(Math.PI * u) * 0.3 + 0.15 * tipT * tipT;
+  // Second pass (cycle 3): u^1.25 kept the sheet too flat, so the
+  // underside projected as a thin dark band. u^1.0 slopes the sheet
+  // steadily, filling the side view; tip lift doubled so the lowest
+  // ruffle phase cannot strand a single tip below the skirt.
+  const yProfile = ring.baseY - ring.droop * Math.pow(u, 1.0) + ring.rise * Math.sin(Math.PI * u) * 0.3 + 0.12 * tipT * tipT;
 
   if (!bud) {
-    const r = ring.baseR + u * ring.length - 0.06 * ring.length * tipT * tipT;
+    const r = ring.baseR + u * ring.length - 0.03 * ring.length * tipT * tipT;
     const y = yProfile + ruffle + edgeCurl;
     const tang = v * widthAt + 0.04 * Math.sin(u * 4 * Math.PI + theta);
     return [er[0] * r + et[0] * tang, y, er[1] * r + et[1] * tang];
@@ -314,16 +324,18 @@ export function generateRoseParticles(config: RoseConfig | number = 42): RosePar
     });
   }
 
-  // Stepped, cupped rings: each outer ring starts a little lower and
-  // reaches farther out, so sheets overlap like shingles in a thick
-  // dome. Droop is small (tips stay high); ruffle is restored.
-  makePetalRing(rng, { layer: 'inner', petals: cfg.innerPetals ?? 6, perPetal: cfg.innerPerPetal ?? 3400, baseR: 0.35, length: 0.85, width: 0.68, baseY: 1.85, rise: 0.35, droop: 0.55, ruffleAmp: 0.09, baseColor: '#c9184a' }, particles);
-  makePetalRing(rng, { layer: 'middle', petals: cfg.middlePetals ?? 8, perPetal: cfg.middlePerPetal ?? 4000, baseR: 0.55, length: 1.15, width: 0.92, baseY: 1.75, rise: 0.35, droop: 0.75, ruffleAmp: 0.13, baseColor: '#ff4d8d' }, particles);
-  makePetalRing(rng, { layer: 'outer', petals: cfg.outerPetals ?? 10, perPetal: cfg.outerPerPetal ?? 3600, baseR: 0.8, length: 1.35, width: 1.12, baseY: 1.65, rise: 0.38, droop: 0.85, ruffleAmp: 0.17, baseColor: '#ff7ab0' }, particles);
+  // Stepped, cupped rings: each outer ring starts lower and reaches
+  // farther out, so sheets overlap like shingles in a thick dome.
+  // Cycle 3 (F1): middle/outer bases lowered and droop increased so
+  // their rims form a low skirt filling the underside; inner stays
+  // high as the crown. Width kept broad so the skirt is solid mass.
+  makePetalRing(rng, { layer: 'inner', petals: cfg.innerPetals ?? 6, perPetal: cfg.innerPerPetal ?? 3400, baseR: 0.35, length: 0.9, width: 0.76, baseY: 1.82, rise: 0.32, droop: 0.65, ruffleAmp: 0.09, baseColor: '#c9184a' }, particles);
+  makePetalRing(rng, { layer: 'middle', petals: cfg.middlePetals ?? 8, perPetal: cfg.middlePerPetal ?? 4000, baseR: 0.55, length: 1.2, width: 1.08, baseY: 1.6, rise: 0.32, droop: 1.15, ruffleAmp: 0.13, baseColor: '#ff4d8d' }, particles);
+  makePetalRing(rng, { layer: 'outer', petals: cfg.outerPetals ?? 10, perPetal: cfg.outerPerPetal ?? 3600, baseR: 0.8, length: 1.45, width: 1.28, baseY: 1.48, rise: 0.32, droop: 1.3, ruffleAmp: 0.14, baseColor: '#ff7ab0' }, particles);
 
   // Stem: thin cylinder, y 0.15..-3.2 — top rises into the head underside
-  // (the dome bottom is ~0.9) so the stem meets the head; petal droop
-  // is not relied on for that.
+  // (the outer skirt now reaches ~0.2-0.4 at the rim) so the stem
+  // meets the head.
   const stemCount = cfg.stem ?? 8000;
   for (let i = 0; i < stemCount; i++) {
     const t = i / (stemCount - 1);
