@@ -1,10 +1,16 @@
 {
   "name": "rose-3d",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "node --test tests/rose.test.js",
+    "build": "tsc -p tsconfig.json",
+    "build:watch": "tsc -p tsconfig.json --watch",
+    "test": "tsc -p tsconfig.json && node --test dist/tests/geometry.test.js dist/tests/bloom.test.js",
     "start": "python -m http.server 8000"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.9",
+    "typescript": "5.8.3"
   }
 }
