@@ -34,14 +34,15 @@ test('different seed gives different particles', () => {
 
 test('default counts match the plan table', () => {
   const { counts, particles } = generateRoseParticles();
-  assert.equal(counts.spiral, 6000);
-  assert.equal(counts.inner, 19200);
-  assert.equal(counts.middle, 30400);
-  assert.equal(counts.outer, 34000);
+  assert.equal(counts.spiral, 7000);
+  assert.equal(counts.inner, 20400);
+  assert.equal(counts.middle, 32000);
+  assert.equal(counts.outer, 36000);
   assert.equal(counts.stem, 8000);
   assert.equal(counts.leaf, 11000);
-  // Per-part counts from the plan table sum to 108,600 (within 60k-120k).
-  assert.equal(particles.length, 108600);
+  // Denser petal fill (correction cycle 1: close black gaps) sums to
+  // 114,400 (within 60k-120k).
+  assert.equal(particles.length, 114400);
   assert.equal(particles.length, Object.values(counts).reduce((s, n) => s + n, 0));
 });
 
@@ -74,8 +75,25 @@ test('stem and leaves are static (bud == open)', () => {
 test('stem stays near the centre line and within y range', () => {
   const { particles } = generateRoseParticles(42);
   for (const p of particles.filter((p) => p.layer === 'stem')) {
-    assert.ok(p.openPos[1] <= -0.4 && p.openPos[1] >= -3.25, `stem y ${p.openPos[1]}`);
+    assert.ok(p.openPos[1] <= 0.2 && p.openPos[1] >= -3.25, `stem y ${p.openPos[1]}`);
     assert.ok(Math.abs(p.openPos[0]) < 0.2 && Math.abs(p.openPos[2]) < 0.12);
+  }
+});
+
+test('stem top meets the head (no head-to-stem gap)', () => {
+  const { particles } = generateRoseParticles(42);
+  const stemYs = particles.filter((p) => p.layer === 'stem').map((p) => p.openPos[1]);
+  assert.ok(Math.max(...stemYs) >= 0, `stem top ${Math.max(...stemYs)}`);
+  assert.ok(Math.min(...stemYs) <= -3.1, `stem bottom ${Math.min(...stemYs)}`);
+  // Outer petal tips droop below the head underside, around the stem top.
+  const outerMinY = Math.min(...particles.filter((p) => p.layer === 'outer').map((p) => p.openPos[1]));
+  assert.ok(outerMinY < -0.3, `outer tip y ${outerMinY}`);
+});
+
+test('glyph-bearing petal/spiral points are large enough to read as letters', () => {
+  const { particles } = generateRoseParticles(42);
+  for (const p of particles.filter((p) => p.layer === 'inner' || p.layer === 'middle' || p.layer === 'outer' || p.layer === 'spiral')) {
+    assert.ok(p.size >= 0.05, `${p.layer} size ${p.size}`);
   }
 });
 

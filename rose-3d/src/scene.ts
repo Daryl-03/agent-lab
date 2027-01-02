@@ -134,11 +134,26 @@ export function createRoseScene(container: HTMLElement, options: RoseSceneOption
     const h = window.innerHeight;
     const aspect = w / Math.max(h, 1);
     camera.aspect = aspect;
-    const dist = Math.max(9.5, 3.4 / (Math.tan(THREE.MathUtils.degToRad(21)) * aspect));
-    // Slightly above the head so the bloom's top surfaces read, looking
-    // down toward the stem base.
-    camera.position.set(0, 1.0, dist);
-    camera.lookAt(0, -0.45, 0);
+    // Head-fit framing (replaces the 9.5 floor that made the head ~1/3
+    // of the frame width in landscape): the head (max radial extent
+    // ~2.2, top y ~1.9) must span a large portion of the width, so
+    // distance is driven by whichever of the head's half-width (2.5)
+    // or half-height (2.15) needs the larger distance. Wide screens
+    // are height-driven (head ~64% wide, ~55% tall, stem to ~-2.3);
+    // narrow/portrait screens are width-driven (head ~88% wide, whole
+    // stem still in frame, head anchored at the top).
+    const tan21 = Math.tan(THREE.MathUtils.degToRad(21));
+    const dist = Math.max(2.5 / (tan21 * aspect), 2.3 / tan21);
+    // Camera just above the head centre, tilted down so the visible
+    // window's top edge sits at y ~2.15 (just above the head top) and
+    // the head reads large at the top with the stem down the centre.
+    const camY = 1.05;
+    const tiltDeg = THREE.MathUtils.clamp(
+      21 - THREE.MathUtils.radToDeg(Math.atan((2.15 - camY) / dist)),
+      5, 18,
+    );
+    camera.position.set(0, camY, dist);
+    camera.lookAt(0, camY - dist * Math.tan(THREE.MathUtils.degToRad(tiltDeg)), 0);
     camera.updateProjectionMatrix();
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
     renderer.setPixelRatio(pixelRatio);

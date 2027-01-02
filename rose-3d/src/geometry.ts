@@ -16,7 +16,7 @@ export interface ParticleSpec {
   openPos: Vec3;
   glyphIndex: number; // 0..51  A-Z then a-z
   color: [number, number, number]; // linear RGB, 0..1
-  size: number; // world units, ~0.045..0.085
+  size: number; // world units, ~0.042..0.085
   layer: LayerId;
   bloomDelay: number; // fraction of BLOOM_MS
   bloomDuration: number; // fraction of BLOOM_MS
@@ -58,11 +58,10 @@ export function bloomProgressAt(elapsedMs: number): number {
   return clamp(elapsedMs / BLOOM_MS, 0, 1);
 }
 
-export function layerProgress(layer: LayerId, t: number): number {
-  const { delay, duration } = LAYER_TIMING[layer];
-  const local = clamp((t - delay) / duration, 0, 1);
-  return local * local * (3 - 2 * local);
-}
+// NOTE (correction cycle 1, F5): `layerProgress` was removed — it was
+// tested but unused. The shader computes the equivalent smoothstep per
+// particle from `aBloomDelay`/`aBloomDuration`, which are set from
+// `LAYER_TIMING` below; that is the single source of truth.
 
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -129,33 +128,40 @@ function petalPosition(
   // Broad across most of the petal, pointed only at the very tip, so
   // neighbouring petals overlap instead of leaving black gaps.
   const widthAt = ring.width * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.85)), 0.7);
-  const ruffle = Math.sin(u * 3 * Math.PI + theta * 2.1 + v * 0.8) * (0.03 + ring.ruffleAmp * u);
-  const edgeCurl = 0.16 * v * v * (0.35 + u); // edges lift, cupping the petal
+  // Damped ruffle/cup: strong waves fold the surface back on itself in
+  // projection, concentrating particles into white streaks along crests.
+  const ruffle = Math.sin(u * 3 * Math.PI + theta * 2.1 + v * 0.8) * (0.02 + ring.ruffleAmp * u);
+  const edgeCurl = 0.1 * v * v * (0.35 + u); // edges lift, cupping the petal
   // Sloping sheet: base high, tip low and outward. The broad face therefore
   // faces up/outward and reads as a sheet from a slightly-raised camera,
   // instead of a horizontal disc seen edge-on. Near the tip the petal
   // curls back under (radial + extra drop), filling the head's underside
   // instead of leaving hanging strands.
   const tipT = clamp((u - 0.55) / 0.45, 0, 1);
-  const yProfile = ring.baseY - ring.droop * Math.pow(u, 1.2) + ring.rise * Math.sin(Math.PI * u) * 0.25 - 0.25 * tipT * tipT;
+  const yProfile = ring.baseY - ring.droop * Math.pow(u, 1.2) + ring.rise * Math.sin(Math.PI * u) * 0.25 - 0.38 * tipT * tipT;
 
   if (!bud) {
-    const r = ring.baseR + u * ring.length - 0.3 * ring.length * tipT * tipT;
+    // Stronger tip curl-under: tips fold inward and down around the stem
+    // top instead of hanging as separate sheets with a gap below the head.
+    const r = ring.baseR + u * ring.length - 0.42 * ring.length * tipT * tipT;
     const y = yProfile + ruffle + edgeCurl;
     const tang = v * widthAt + 0.04 * Math.sin(u * 4 * Math.PI + theta);
     return [er[0] * r + et[0] * tang, y, er[1] * r + et[1] * tang];
   }
 
-  // Bud: rolled inward — radial compression, angular roll toward the centre,
-  // y compressed toward (and lifted above) the head centre.
-  const thetaB = theta + 0.65 * (1 - u);
+  // Bud: strongly rolled inward — radial compression, a large angular
+  // roll toward the centre, and the tip curled back in, so `mix(bud,
+  // open)` visibly rolls/unfurls the petal surface instead of just
+  // expanding its radius (F3). y is compressed toward (and lifted
+  // above) the head centre, and the cross-petal cup is deepened.
+  const thetaB = theta + 1.05 * (1 - u) + 0.2 * u;
   const erB = [Math.cos(thetaB), Math.sin(thetaB)] as const;
   const etB = [-Math.sin(thetaB), Math.cos(thetaB)] as const;
-  let r = ring.baseR * 0.4 + u * ring.length * 0.28 * budFactor;
-  r -= 0.18 * Math.sin(Math.PI * u); // curl the tip back in
+  let r = ring.baseR * 0.38 + u * ring.length * 0.24 * budFactor;
+  r -= 0.28 * Math.sin(Math.PI * u); // curl the tip back in
   const yOpen = yProfile + ruffle + edgeCurl;
-  const y = 1.45 + (yOpen - 1.45) * 0.5 + 0.1 * Math.sin(Math.PI * u);
-  const tang = v * widthAt * 0.45;
+  const y = 1.48 + (yOpen - 1.48) * 0.35 + 0.22 * Math.sin(Math.PI * u) + 0.12 * v * v;
+  const tang = v * widthAt * 0.35;
   return [erB[0] * r + etB[0] * tang, y, erB[1] * r + etB[1] * tang];
 }
 
@@ -165,7 +171,7 @@ function makePetalRing(rng: () => number, ring: PetalRing, out: ParticleSpec[]):
     const theta = (petal / ring.petals) * Math.PI * 2 + petal * 0.37;
     const phase = petal * GOLDEN;
     const budFactor = 0.92 + rng() * 0.16; // 0.92..1.08 variation per petal
-    const twistBud = -0.6 - rng() * 0.6; // -0.6..-1.2
+    const twistBud = -0.9 - rng() * 0.6; // -0.9..-1.5: glyphs rotate open with the petal
 
     // Jittered grid (70%) + random fill (30%) to reach perPetal exactly.
     // Grid aspect follows physical extent: v spans 2*width, u spans length,
@@ -191,13 +197,14 @@ function makePetalRing(rng: () => number, ring: PetalRing, out: ParticleSpec[]):
       const j = () => (rng() - 0.5) * 0.035;
       openPos[0] += j(); openPos[1] += j(); openPos[2] += j();
       budPos[0] += j(); budPos[1] += j(); budPos[2] += j();
-      const bright = 0.68 + rng() * 0.32;
+      const bright = 0.55 + rng() * 0.3;
       out.push({
         budPos,
         openPos,
         glyphIndex: Math.floor(rng() * 52),
         color: mixHex(ring.baseColor, '#ffb3c6', Math.pow(u, 1.15) * 0.65, bright),
-        size: 0.044 + rng() * 0.026,
+        // Larger glyph-bearing points (legibility at the closer framing).
+        size: 0.052 + rng() * 0.028,
         layer: ring.layer,
         bloomDelay: timing.delay + (rng() - 0.5) * 0.04,
         bloomDuration: timing.duration,
@@ -231,7 +238,7 @@ function makeLeaf(rng: () => number, def: LeafDef, out: ParticleSpec[]): void {
     const x = def.base[0] + dx * s * def.length + px * v * wp;
     const y = def.base[1] + dy * s * def.length + py * v * wp + 0.12 * Math.sin(Math.PI * s);
     const z = -0.32 * Math.abs(v) * wp + 0.18 * s * s - 0.05; // midrib fold + gentle forward curl
-    const bright = 0.7 + rng() * 0.3;
+    const bright = 0.55 + rng() * 0.3;
     const t = clamp(s * 0.7 + (1 - Math.abs(v)) * 0.3, 0, 1);
     const pos: Vec3 = [x, y, z];
     out.push({
@@ -240,7 +247,7 @@ function makeLeaf(rng: () => number, def: LeafDef, out: ParticleSpec[]): void {
       glyphIndex: Math.floor(rng() * 52),
       color: mixHex('#0f6b3a', '#1faa5e', clamp(t, 0, 0.75), bright),
       // brighten the midrib / tip with the highlight green
-      size: 0.045 + rng() * 0.025,
+      size: 0.05 + rng() * 0.025,
       layer: 'leaf',
       bloomDelay: 0,
       bloomDuration: 1,
@@ -263,7 +270,7 @@ export function generateRoseParticles(config: RoseConfig | number = 42): RosePar
   const particles: ParticleSpec[] = [];
 
   // Spiral heart: golden-angle spiral, r <= 0.55, domed.
-  const spiralCount = cfg.spiral ?? 6000;
+  const spiralCount = cfg.spiral ?? 7000;
   for (let i = 0; i < spiralCount; i++) {
     const t = (i + 0.5) / spiralCount;
     const r = 0.55 * Math.sqrt(t) * (1 + 0.06 * Math.sin(i * 0.7));
@@ -277,8 +284,8 @@ export function generateRoseParticles(config: RoseConfig | number = 42): RosePar
       budPos,
       openPos,
       glyphIndex: Math.floor(rng() * 52),
-      color: mixHex('#7b1030', '#c9184a', clamp(r / 0.55, 0, 1), 0.7 + rng() * 0.3),
-      size: 0.048 + rng() * 0.028,
+      color: mixHex('#7b1030', '#c9184a', clamp(r / 0.55, 0, 1), 0.55 + rng() * 0.3),
+      size: 0.055 + rng() * 0.03,
       layer: 'spiral',
       bloomDelay: LAYER_TIMING.spiral.delay + (rng() - 0.5) * 0.04,
       bloomDuration: LAYER_TIMING.spiral.duration,
@@ -288,16 +295,18 @@ export function generateRoseParticles(config: RoseConfig | number = 42): RosePar
     });
   }
 
-  makePetalRing(rng, { layer: 'inner', petals: cfg.innerPetals ?? 6, perPetal: cfg.innerPerPetal ?? 3200, baseR: 0.35, length: 0.8, width: 0.58, baseY: 1.7, rise: 0.3, droop: 0.8, ruffleAmp: 0.09, baseColor: '#c9184a' }, particles);
-  makePetalRing(rng, { layer: 'middle', petals: cfg.middlePetals ?? 8, perPetal: cfg.middlePerPetal ?? 3800, baseR: 0.55, length: 1.1, width: 0.78, baseY: 1.55, rise: 0.35, droop: 1.2, ruffleAmp: 0.13, baseColor: '#ff4d8d' }, particles);
-  makePetalRing(rng, { layer: 'outer', petals: cfg.outerPetals ?? 10, perPetal: cfg.outerPerPetal ?? 3400, baseR: 0.8, length: 1.25, width: 0.98, baseY: 1.4, rise: 0.4, droop: 1.55, ruffleAmp: 0.17, baseColor: '#ff7ab0' }, particles);
+  // Wider petals + more droop: neighbouring sheets overlap and the tips
+  // fold down around the stem top, closing the black gaps between sheets.
+  makePetalRing(rng, { layer: 'inner', petals: cfg.innerPetals ?? 6, perPetal: cfg.innerPerPetal ?? 3400, baseR: 0.35, length: 0.8, width: 0.68, baseY: 1.7, rise: 0.3, droop: 0.9, ruffleAmp: 0.05, baseColor: '#c9184a' }, particles);
+  makePetalRing(rng, { layer: 'middle', petals: cfg.middlePetals ?? 8, perPetal: cfg.middlePerPetal ?? 4000, baseR: 0.55, length: 1.1, width: 0.92, baseY: 1.55, rise: 0.35, droop: 1.35, ruffleAmp: 0.08, baseColor: '#ff4d8d' }, particles);
+  makePetalRing(rng, { layer: 'outer', petals: cfg.outerPetals ?? 10, perPetal: cfg.outerPerPetal ?? 3600, baseR: 0.8, length: 1.25, width: 1.12, baseY: 1.4, rise: 0.4, droop: 1.7, ruffleAmp: 0.11, baseColor: '#ff7ab0' }, particles);
 
-  // Stem: thin cylinder, y -0.45..-3.2 (meets the drooping outer petals),
-  // slight sinusoidal bend.
+  // Stem: thin cylinder, y 0.15..-3.2 — top rises into the head underside
+  // so the stem meets the drooping outer petals (no visible gap).
   const stemCount = cfg.stem ?? 8000;
   for (let i = 0; i < stemCount; i++) {
     const t = i / (stemCount - 1);
-    const y = -0.45 - t * 2.75 + (rng() - 0.5) * 0.03;
+    const y = 0.15 - t * 3.35 + (rng() - 0.5) * 0.03;
     const bend = 0.045 * Math.sin(y * 1.15 + 0.4);
     const ang = rng() * Math.PI * 2;
     const rad = 0.055 * Math.sqrt(rng());
@@ -306,8 +315,8 @@ export function generateRoseParticles(config: RoseConfig | number = 42): RosePar
       budPos: [...pos],
       openPos: pos,
       glyphIndex: Math.floor(rng() * 52),
-      color: mixHex('#0f6b3a', '#1faa5e', rng() * 0.6, 0.7 + rng() * 0.3),
-      size: 0.038 + rng() * 0.018,
+      color: mixHex('#0f6b3a', '#1faa5e', rng() * 0.6, 0.55 + rng() * 0.3),
+      size: 0.042 + rng() * 0.02,
       layer: 'stem',
       bloomDelay: 0,
       bloomDuration: 1,
@@ -318,9 +327,13 @@ export function generateRoseParticles(config: RoseConfig | number = 42): RosePar
   }
 
   const leafCounts = cfg.leafCounts ?? [4500, 4000, 2500];
-  makeLeaf(rng, { base: [0.1, -1.8], dir: [-0.9, -0.35], length: 1.6, width: 0.46, count: leafCounts[0] }, particles);
-  makeLeaf(rng, { base: [-0.05, -2.6], dir: [0.9, -0.25], length: 1.5, width: 0.44, count: leafCounts[1] }, particles);
-  makeLeaf(rng, { base: [0.05, -2.9], dir: [0.55, -0.8], length: 0.9, width: 0.3, count: leafCounts[2] }, particles);
+  // Thinner, more pointed leaves (reference: thin pointed leaves, not
+  // chunky ovals); bases nudged so they attach near the stem.
+  // Bases raised so all three leaves stay in frame at the closer
+  // head-fit framing (wide screens cut off below ~y -2.6).
+  makeLeaf(rng, { base: [0.08, -1.7], dir: [-0.92, -0.32], length: 1.7, width: 0.38, count: leafCounts[0] }, particles);
+  makeLeaf(rng, { base: [-0.04, -2.2], dir: [0.92, -0.22], length: 1.6, width: 0.36, count: leafCounts[1] }, particles);
+  makeLeaf(rng, { base: [0.04, -2.45], dir: [0.55, -0.8], length: 0.9, width: 0.25, count: leafCounts[2] }, particles);
 
   const counts: Record<LayerId, number> = { spiral: 0, inner: 0, middle: 0, outer: 0, stem: 0, leaf: 0 };
   for (const p of particles) counts[p.layer]++;

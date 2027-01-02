@@ -55,7 +55,10 @@ void main() {
   pos.yz = rotX(uRotX) * pos.yz;
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp(aSize * uScale / max(-mv.z, 0.1) * uPixelRatio, 3.0, 32.0);
+  // Closer default framing + larger aSize puts glyph-bearing points at
+  // ~12-18 device px; keep the ceiling high enough that near points are
+  // not clipped into square blobs.
+  gl_PointSize = clamp(aSize * uScale / max(-mv.z, 0.1) * uPixelRatio, 4.0, 40.0);
   vColor = aColor;
   vGlyph = aGlyph;
   vSeed = aSeed;
@@ -86,22 +89,30 @@ void main() {
   rp = clamp(rp, -0.45, 0.45); // keep the sample inside this glyph cell
   vec2 cell = vec2(mod(vGlyph, 8.0), floor(vGlyph / 8.0));
   vec2 uv = (cell + rp + 0.5) / 8.0;
-  float glyphMask = texture2D(uAtlas, uv).a;
+  // Sharpen the anti-aliased atlas alpha into a crisper letter stroke:
+  // grey mid-tones (which read as pink mush) are pushed to stroke/void.
+  float glyphMask = smoothstep(0.38, 0.72, texture2D(uAtlas, uv).a);
   float d = length(pc) * 2.0; // 0 centre .. 1 edge
-  float halo = exp(-3.5 * d) * 0.12;
-  float edgeFade = smoothstep(1.0, 0.75, d);
-  float twinkle = 0.92 + 0.08 * sin(uTime * 2.0 + vSeed * 17.0);
-  // Kept well under 1: additive stacking of ~100k overlapping glyphs
-  // saturates to white otherwise.
-  float brightness = twinkle * (0.48 + 0.22 * vBloomP);
-  // In the compact bud ~100k particles stack in a small area; dim until
-  // each layer has unfurled and spread out.
-  brightness *= 0.65 + 0.35 * clamp(vBloomP * 1.5, 0.0, 1.0);
+  // Weak, tight halo only: the glow must not wash out the glyph mask.
+  float halo = exp(-4.5 * d) * 0.06;
+  float edgeFade = smoothstep(1.0, 0.78, d);
+  float twinkle = 0.95 + 0.05 * sin(uTime * 2.0 + vSeed * 17.0);
+  // Kept well under 1: additive stacking of ~114k overlapping glyphs
+  // saturates to white otherwise. Petal surfaces stack ~4-6 effective
+  // glyph strokes per pixel, so a single particle must contribute only
+  // ~0.15-0.2 of full intensity for dense areas to stay pink.
+  float brightness = twinkle * (0.20 + 0.11 * vBloomP);
+  // In the compact bud ~114k particles stack in a small area; dim hard
+  // until each layer has unfurled and spread out.
+  brightness *= 0.22 + 0.78 * clamp(vBloomP * 1.2, 0.0, 1.0);
   float depthFade = clamp(1.1 - vDepth * 0.02, 0.7, 1.0);
   // Spiral (0) and inner (1) stack heavily in projection at the top;
   // dim them so the top does not blow out to white.
-  float layerDim = vLayer < 0.5 ? 0.65 : (vLayer < 1.5 ? 0.85 : 1.0);
-  vec3 col = vColor * (glyphMask * 0.75 + halo) * edgeFade * brightness * depthFade * layerDim;
+  float layerDim = vLayer < 0.5 ? 0.45 : (vLayer < 1.5 ? 0.7 : 1.0);
+  vec3 col = vColor * (glyphMask * 0.55 + halo) * edgeFade * brightness * depthFade * layerDim;
+  // Soft saturation clamp: a single particle can no longer reach white;
+  // dense areas roll off to a saturated pink/magenta instead.
+  col = 1.0 - exp(-col * 1.0);
   if (col.r + col.g + col.b < 0.005) discard;
   gl_FragColor = vec4(col, 1.0);
 }

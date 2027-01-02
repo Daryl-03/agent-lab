@@ -41,7 +41,15 @@ async function init(): Promise<void> {
     const { createRoseScene } = await import('./scene.js');
     rose = createRoseScene(container, {
       reducedMotion,
-      onBloomEnd: () => { button.disabled = false; },
+      onBloomEnd: () => {
+        button.disabled = false;
+        // F4: don't leave "Blooming…" up after the bloom completes.
+        if (status) {
+          status.textContent = reducedMotion
+            ? 'Rose in full bloom. Drag or use the arrow keys to turn it.'
+            : 'In full bloom — slowly turning. Drag or use the arrow keys to turn it.';
+        }
+      },
     });
   } catch (err) {
     console.error('Failed to initialise the 3D rose:', err);

@@ -13,13 +13,18 @@ export function buildGlyphAtlas(THREE: any): any {
   if (!ctx) throw new Error('2d canvas context unavailable');
   ctx.clearRect(0, 0, 1024, 1024);
   ctx.fillStyle = '#ffffff';
-  ctx.font = '700 96px Georgia, "Times New Roman", serif';
+  // Larger glyph in the 128px cell + a thin same-colour stroke thickens
+  // strokes so letterforms stay legible at 12-18px point size.
+  ctx.font = '700 112px Georgia, "Times New Roman", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#ffffff';
   for (let i = 0; i < GLYPH_COUNT; i++) {
     const col = i % 8;
     const row = Math.floor(i / 8);
-    ctx.fillText(GLYPHS[i], col * 128 + 64, row * 128 + 68);
+    ctx.fillText(GLYPHS[i], col * 128 + 64, row * 128 + 64);
+    ctx.strokeText(GLYPHS[i], col * 128 + 64, row * 128 + 64);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
