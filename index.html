@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Cadence — typing speed test</title>
+  <link rel="icon" href="assets/cadence.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-phase="idle">
+  <header class="site-header">
+    <h1 class="wordmark">Cadence</h1>
+    <div class="header-actions">
+      <button type="button" id="history-toggle" aria-expanded="false" aria-controls="history-panel">History</button>
+      <button type="button" id="theme-toggle" aria-label="Theme: System. Activate to use Light." title="Theme: System — activate to use Light">System</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="controls" aria-label="Test settings">
+      <div class="segmented" role="group" aria-label="Duration">
+        <button type="button" data-duration="15">15</button>
+        <button type="button" data-duration="30">30</button>
+        <button type="button" data-duration="60">60</button>
+        <button type="button" data-duration="120">120</button>
+        <span class="segmented-unit" aria-hidden="true">s</span>
+      </div>
+      <div class="segmented" role="group" aria-label="Language">
+        <button type="button" data-language="en">EN</button>
+        <button type="button" data-language="fr">FR</button>
+      </div>
+    </section>
+
+    <p id="pb-line" class="pb-line" aria-live="off"></p>
+
+    <section id="test-area">
+      <div id="word-container" class="word-container" lang="en" aria-label="Typing text"></div>
+      <input id="typing-input" class="visually-hidden" type="text"
+             aria-label="Typing input" autocomplete="off" autocapitalize="none"
+             autocorrect="off" spellcheck="false">
+      <div class="test-footer">
+        <p id="remaining" class="remaining">30s remaining</p>
+        <button type="button" id="restart-button" aria-label="Restart test">Restart ↻</button>
+      </div>
+      <p class="hint">Tab restart · Enter restart · Esc cancel · 1–4 duration · L language · T theme · H history</p>
+    </section>
+
+    <section id="results" hidden aria-label="Results"></section>
+
+    <section id="history-panel" hidden aria-label="History">
+      <div class="history-head">
+        <h2>History</h2>
+        <button type="button" id="clear-history">Clear history</button>
+      </div>
+      <div id="history-list"></div>
+    </section>
+  </main>
+
+  <p id="announcer" class="visually-hidden" aria-live="polite"></p>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
