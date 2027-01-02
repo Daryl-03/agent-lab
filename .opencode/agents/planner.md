@@ -23,6 +23,14 @@ Produce a concise implementation plan covering:
 
 Prefer the simplest solution that satisfies the requirements.
 
+For every requested feature, define at least one
+user-observable acceptance criterion.
+
+Specify how the user discovers, accesses and interacts
+with the feature.
+
+Include boundary conditions and negative scenarios.
+
 Resolve minor ambiguities using reasonable assumptions.
 Escalate only decisions that materially affect the product.
 

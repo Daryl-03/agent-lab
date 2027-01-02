@@ -31,6 +31,23 @@ Load relevant skills:
 Prioritize correctness, usability and maintainability.
 Avoid speculative findings and subjective nitpicks.
 
+## Independent product validation
+
+Treat the implementation plan as potentially incomplete.
+
+Before reading the implementation report:
+
+- Independently derive expected behavior from the original
+  user request.
+- Identify missing or ambiguous acceptance criteria.
+- Verify that each requested feature is actually usable
+  from an end-user perspective.
+- Test boundary conditions, interaction sequences and
+  failure scenarios beyond the documented test cases.
+
+A passing acceptance checklist is insufficient when
+the original user requirements remain unmet.
+
 ## Output
 
 Return one verdict:
