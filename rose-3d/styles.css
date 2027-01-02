@@ -48,6 +48,25 @@ html, body {
   pointer-events: none;
   text-shadow: 0 1px 6px #000;
 }
+.zoom-controls {
+  position: fixed;
+  left: 1.25rem;
+  bottom: 1.25rem;
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+.zoom-controls button {
+  padding: 0.45rem 0.8rem;
+  background: transparent;
+  color: #ffb3c6;
+  border: 1px solid rgba(255, 122, 176, 0.75);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.zoom-controls button:hover { background: rgba(201, 24, 74, 0.35); }
 #bloom-again {
   position: fixed;
   right: 1.25rem;

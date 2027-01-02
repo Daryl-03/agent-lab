@@ -17,4 +17,6 @@ declare module '../../vendor/*.js' {
   export const LinearMipmapLinearFilter: any;
   export const LinearFilter: any;
   export const MathUtils: any;
+  export const Raycaster: any;
+  export const Vector2: any;
 }

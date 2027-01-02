@@ -85,15 +85,54 @@ test('stem top meets the head (no head-to-stem gap)', () => {
   const stemYs = particles.filter((p) => p.layer === 'stem').map((p) => p.openPos[1]);
   assert.ok(Math.max(...stemYs) >= 0, `stem top ${Math.max(...stemYs)}`);
   assert.ok(Math.min(...stemYs) <= -3.1, `stem bottom ${Math.min(...stemYs)}`);
-  // Outer petal tips droop below the head underside, around the stem top.
+  // The head underside sits above the stem top: stem reaches into it,
+  // petal droop is NOT what meets the stem.
   const outerMinY = Math.min(...particles.filter((p) => p.layer === 'outer').map((p) => p.openPos[1]));
-  assert.ok(outerMinY < -0.3, `outer tip y ${outerMinY}`);
+  assert.ok(outerMinY > 0.4, `outer tip y ${outerMinY} should stay in the dome, not hang`);
 });
 
-test('glyph-bearing petal/spiral points are large enough to read as letters', () => {
+test('open head is a thick dome: tips stay high, radial extent is large', () => {
   const { particles } = generateRoseParticles(42);
-  for (const p of particles.filter((p) => p.layer === 'inner' || p.layer === 'middle' || p.layer === 'outer' || p.layer === 'spiral')) {
-    assert.ok(p.size >= 0.05, `${p.layer} size ${p.size}`);
+  const minY = (layer: LayerId) => Math.min(...particles.filter((p) => p.layer === layer).map((p) => p.openPos[1]));
+  const maxY = (layer: LayerId) => Math.max(...particles.filter((p) => p.layer === layer).map((p) => p.openPos[1]));
+  assert.ok(minY('outer') > 0.55, `outer min y ${minY('outer')}`);
+  assert.ok(minY('middle') > 0.75, `middle min y ${minY('middle')}`);
+  assert.ok(minY('inner') > 0.95, `inner min y ${minY('inner')}`);
+  assert.ok(maxY('outer') < 2.0 && maxY('inner') < 2.0, 'head top in frame');
+  assert.ok(maxRadial(particles, 'outer', 'openPos') >= 2.0, `outer max radial ${maxRadial(particles, 'outer', 'openPos')}`);
+  // Dome thickness: top of head well above the outer rim.
+  assert.ok(maxY('inner') - minY('outer') > 0.9, 'thick layered dome');
+});
+
+test('bud is an upright rolled cup, diverging in orientation from open', () => {
+  const { particles } = generateRoseParticles(42);
+  const petals = particles.filter((p) => ['inner', 'middle', 'outer'].includes(p.layer));
+  const mean = (fn: (p: ParticleSpec) => number) => petals.reduce((s, p) => s + fn(p), 0) / petals.length;
+  const budMeanY = mean((p) => p.budPos[1]);
+  const openMeanY = mean((p) => p.openPos[1]);
+  assert.ok(budMeanY > openMeanY + 0.15, `bud mean y ${budMeanY} vs open ${openMeanY} (tips lift in bud)`);
+  const spread = (pos: 'budPos' | 'openPos') => Math.max(...petals.map((p) => p[pos][1])) - Math.min(...petals.map((p) => p[pos][1]));
+  assert.ok(spread('budPos') < 0.6 * spread('openPos'), `bud y spread ${spread('budPos')} vs open ${spread('openPos')}`);
+  const budRad = mean((p) => radial(p, 'budPos'));
+  const openRad = mean((p) => radial(p, 'openPos'));
+  assert.ok(budRad < 0.45 * openRad, `bud radial ${budRad} vs open ${openRad}`);
+  // Most petal particles sit higher in the bud than when open: the
+  // interpolation rotates tips outward/down, not just outward.
+  const lifted = petals.filter((p) => p.budPos[1] > p.openPos[1]).length;
+  assert.ok(lifted > petals.length * 0.6, `lifted ${lifted}/${petals.length}`);
+});
+
+test('glyph-bearing petal/spiral/leaf points are separable but glyph-sized', () => {
+  const { particles } = generateRoseParticles(42);
+  // All glyph-bearing layers stay >= 0.04 (below that they read as
+  // dots at default framing). Petals are capped at 0.07: larger
+  // points overlapped neighbours (~13px points on ~11px spacing)
+  // and merged strokes into grain in the dense head.
+  for (const p of particles.filter((p) => p.layer === 'inner' || p.layer === 'middle' || p.layer === 'outer' || p.layer === 'spiral' || p.layer === 'leaf')) {
+    assert.ok(p.size >= 0.04, `${p.layer} size ${p.size}`);
+  }
+  for (const p of particles.filter((p) => p.layer === 'inner' || p.layer === 'middle' || p.layer === 'outer')) {
+    assert.ok(p.size <= 0.07, `${p.layer} size ${p.size}`);
   }
 });
 

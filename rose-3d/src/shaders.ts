@@ -91,28 +91,32 @@ void main() {
   vec2 uv = (cell + rp + 0.5) / 8.0;
   // Sharpen the anti-aliased atlas alpha into a crisper letter stroke:
   // grey mid-tones (which read as pink mush) are pushed to stroke/void.
-  float glyphMask = smoothstep(0.38, 0.72, texture2D(uAtlas, uv).a);
+  // Crisp mask: grey mid-tones read as pink mush, so push them harder
+  // to stroke/void than the previous 0.38..0.72 ramp.
+  float glyphMask = smoothstep(0.34, 0.68, texture2D(uAtlas, uv).a);
   float d = length(pc) * 2.0; // 0 centre .. 1 edge
-  // Weak, tight halo only: the glow must not wash out the glyph mask.
-  float halo = exp(-4.5 * d) * 0.06;
+  // Weaker, tighter halo: the halo is the only thing visible outside
+  // a glyph stroke, so cutting it raises stroke-vs-void contrast in
+  // dense head/leaf regions instead of washing letters out.
+  float halo = exp(-5.0 * d) * 0.035;
   float edgeFade = smoothstep(1.0, 0.78, d);
   float twinkle = 0.95 + 0.05 * sin(uTime * 2.0 + vSeed * 17.0);
   // Kept well under 1: additive stacking of ~114k overlapping glyphs
   // saturates to white otherwise. Petal surfaces stack ~4-6 effective
   // glyph strokes per pixel, so a single particle must contribute only
   // ~0.15-0.2 of full intensity for dense areas to stay pink.
-  float brightness = twinkle * (0.20 + 0.11 * vBloomP);
+  float brightness = twinkle * (0.16 + 0.08 * vBloomP);
   // In the compact bud ~114k particles stack in a small area; dim hard
   // until each layer has unfurled and spread out.
-  brightness *= 0.22 + 0.78 * clamp(vBloomP * 1.2, 0.0, 1.0);
+  brightness *= 0.15 + 0.85 * clamp(vBloomP * 1.2, 0.0, 1.0);
   float depthFade = clamp(1.1 - vDepth * 0.02, 0.7, 1.0);
   // Spiral (0) and inner (1) stack heavily in projection at the top;
   // dim them so the top does not blow out to white.
-  float layerDim = vLayer < 0.5 ? 0.45 : (vLayer < 1.5 ? 0.7 : 1.0);
+  float layerDim = vLayer < 0.5 ? 0.4 : (vLayer < 1.5 ? 0.6 : 1.0);
   vec3 col = vColor * (glyphMask * 0.55 + halo) * edgeFade * brightness * depthFade * layerDim;
   // Soft saturation clamp: a single particle can no longer reach white;
   // dense areas roll off to a saturated pink/magenta instead.
-  col = 1.0 - exp(-col * 1.0);
+  col = 1.0 - exp(-col * 0.9);
   if (col.r + col.g + col.b < 0.005) discard;
   gl_FragColor = vec4(col, 1.0);
 }

@@ -19,6 +19,8 @@ export interface RoseScene {
   getBloomT(): number;
   getRotation(): { x: number; y: number };
   startBloomAgain(): boolean;
+  getZoom(): number;
+  setZoom(factor: number): void;
   dispose(): void;
   particleCount: number;
   glyphCount: number;
@@ -129,37 +131,82 @@ export function createRoseScene(container: HTMLElement, options: RoseSceneOption
   let raf = 0;
   let lastFrame = performance.now();
 
+  // --- framing + zoom ---------------------------------------------------
+  // Base (zoom=1) framing is top-anchored and fits BOTH the head top
+  // (y~2.0) and the stem base (y~-3.2): the visible window at z=0 spans
+  // topY..bottomY. Wide screens need a steep downward tilt to fit that
+  // span at a distance where the head (half-radius ~2.15) still fills
+  // ~60% of the width; portrait screens are width-driven, so the head
+  // fills ~75% of the width and the head stays anchored at the top.
+  let baseDist = 6;
+  let baseTiltDeg = 20;
+  let baseTopY = 2.08;
+  // -3.42 (was -3.32): the lower leaf tip / stem base reached the
+  // bottom edge (green maxY = frame height) because forward-curling
+  // points project lower than the z=0 plane. Extra margin fits them.
+  let baseBottomY = -3.42;
+  let baseLookY = 0;
+  let baseCamY = 2.5;
+  let baseXHalf = 3.5;
+  let baseAspect = 1;
+  let zoomFactor = 1;
+  let zoomAnchor: { x: number; y: number } | null = null; // world point at z=0
+
+  function positionCamera(): void {
+    const tilt = THREE.MathUtils.degToRad(baseTiltDeg);
+    if (zoomFactor <= 1 || !zoomAnchor) {
+      camera.position.set(0, baseCamY, baseDist);
+      camera.lookAt(0, baseLookY, 0);
+    } else {
+      const dEff = baseDist / zoomFactor;
+      camera.position.set(zoomAnchor.x, zoomAnchor.y + dEff * Math.tan(tilt), dEff);
+      camera.lookAt(zoomAnchor.x, zoomAnchor.y, 0);
+    }
+    camera.updateProjectionMatrix();
+  }
+
+  // Unproject through the real (tilted, perspective) camera and
+  // intersect the ray with the z=0 plane. A linear client->world
+  // interpolation is wrong under tilt/perspective: wheel zoom
+  // anchored ~1 world unit off the cursor (verified visually).
+  const raycaster = new THREE.Raycaster();
+  function worldFromClient(clientX: number, clientY: number): { x: number; y: number } {
+    const w = window.innerWidth;
+    const h = Math.max(window.innerHeight, 1);
+    raycaster.setFromCamera(new THREE.Vector2((clientX / w) * 2 - 1, -(clientY / h) * 2 + 1), camera);
+    const { origin, direction } = raycaster.ray;
+    if (Math.abs(direction.z) < 1e-6) return { x: 0, y: baseLookY };
+    const t = -origin.z / direction.z;
+    return { x: origin.x + direction.x * t, y: origin.y + direction.y * t };
+  }
+
   function resize(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const aspect = w / Math.max(h, 1);
+    baseAspect = aspect;
     camera.aspect = aspect;
-    // Head-fit framing (replaces the 9.5 floor that made the head ~1/3
-    // of the frame width in landscape): the head (max radial extent
-    // ~2.2, top y ~1.9) must span a large portion of the width, so
-    // distance is driven by whichever of the head's half-width (2.5)
-    // or half-height (2.15) needs the larger distance. Wide screens
-    // are height-driven (head ~64% wide, ~55% tall, stem to ~-2.3);
-    // narrow/portrait screens are width-driven (head ~88% wide, whole
-    // stem still in frame, head anchored at the top).
     const tan21 = Math.tan(THREE.MathUtils.degToRad(21));
-    const dist = Math.max(2.5 / (tan21 * aspect), 2.3 / tan21);
-    // Camera just above the head centre, tilted down so the visible
-    // window's top edge sits at y ~2.15 (just above the head top) and
-    // the head reads large at the top with the stem down the centre.
-    const camY = 1.05;
-    const tiltDeg = THREE.MathUtils.clamp(
-      21 - THREE.MathUtils.radToDeg(Math.atan((2.15 - camY) / dist)),
-      5, 18,
-    );
-    camera.position.set(0, camY, dist);
-    camera.lookAt(0, camY - dist * Math.tan(THREE.MathUtils.degToRad(tiltDeg)), 0);
-    camera.updateProjectionMatrix();
+    // Second iteration: 8+14*aspect (30 deg at 1440) looked down
+    // onto the dome too steeply — flat/disc-like. Gentler tilt shows
+    // the dome's side/thickness while the fit window still anchors
+    // the head top and stem base.
+    const tiltDeg = THREE.MathUtils.clamp(6 + 12 * aspect, 10, 26);
+    const distHeight = (baseTopY - baseBottomY)
+      / (Math.tan(THREE.MathUtils.degToRad(tiltDeg + 21)) - Math.tan(THREE.MathUtils.degToRad(tiltDeg - 21)));
+    const targetHalfWidth = aspect >= 1.2 ? 3.3 : 2.9;
+    const distWidth = targetHalfWidth * Math.cos(THREE.MathUtils.degToRad(tiltDeg)) / (tan21 * aspect);
+    baseDist = Math.max(distHeight, distWidth);
+    baseTiltDeg = tiltDeg;
+    baseCamY = baseTopY + baseDist * Math.tan(THREE.MathUtils.degToRad(tiltDeg - 21));
+    baseLookY = baseCamY - baseDist * Math.tan(THREE.MathUtils.degToRad(tiltDeg));
+    baseXHalf = (baseDist * tan21 * aspect) / Math.cos(THREE.MathUtils.degToRad(tiltDeg));
+    positionCamera();
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(w, h);
     uniforms.uPixelRatio.value = pixelRatio;
-    uniforms.uScale.value = (h * 0.5) / Math.tan(THREE.MathUtils.degToRad(21));
+    uniforms.uScale.value = (h * 0.5) / tan21;
   }
 
   function tick(now: number): void {
@@ -211,7 +258,34 @@ export function createRoseScene(container: HTMLElement, options: RoseSceneOption
     lastInteraction = performance.now();
     try { canvas.releasePointerCapture(e.pointerId); } catch { /* already released */ }
   }
+  // Zoom: wheel dollies toward the world point under the cursor, so
+  // dense head/leaf regions can be inspected at 1:1; double-click
+  // toggles a 1.9x inspection zoom, a second double-click resets.
+  function applyZoom(factor: number, anchor?: { x: number; y: number }): void {
+    if (factor <= 1.001) {
+      zoomFactor = 1;
+      zoomAnchor = null;
+    } else {
+      zoomFactor = THREE.MathUtils.clamp(factor, 0.6, 3.2);
+      if (anchor) zoomAnchor = anchor;
+      else if (!zoomAnchor) zoomAnchor = { x: 0, y: 1.2 }; // head centre
+    }
+    positionCamera();
+  }
+  function onWheel(e: WheelEvent): void {
+    if (e.deltaY === 0) return;
+    e.preventDefault();
+    applyZoom(zoomFactor * Math.exp(-e.deltaY * 0.0012), worldFromClient(e.clientX, e.clientY));
+  }
+  function onDblClick(e: MouseEvent): void {
+    if (zoomFactor < 1.5) applyZoom(1.9, worldFromClient(e.clientX, e.clientY));
+    else applyZoom(1);
+  }
+
   function onKeyDown(e: KeyboardEvent): void {
+    if (e.key === '+' || e.key === '=') { applyZoom(zoomFactor * 1.35); e.preventDefault(); return; }
+    if (e.key === '-' || e.key === '_') { applyZoom(zoomFactor / 1.35); e.preventDefault(); return; }
+    if (e.key === '0') { applyZoom(1); e.preventDefault(); return; }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
     if (e.key === 'ArrowLeft') rotY -= 0.15;
@@ -225,6 +299,8 @@ export function createRoseScene(container: HTMLElement, options: RoseSceneOption
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerUp);
+  canvas.addEventListener('wheel', onWheel, { passive: false });
+  canvas.addEventListener('dblclick', onDblClick);
   container.addEventListener('keydown', onKeyDown);
   window.addEventListener('resize', resize);
 
@@ -260,6 +336,8 @@ export function createRoseScene(container: HTMLElement, options: RoseSceneOption
       uniforms.uBloom.value = 0;
       return true;
     },
+    getZoom(): number { return zoomFactor; },
+    setZoom(factor: number): void { applyZoom(factor); },
     dispose(): void {
       disposed = true;
       cancelAnimationFrame(raf);
@@ -267,6 +345,8 @@ export function createRoseScene(container: HTMLElement, options: RoseSceneOption
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
+      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('dblclick', onDblClick);
       container.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', resize);
       geometry.dispose();

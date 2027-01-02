@@ -18,7 +18,7 @@ export function buildGlyphAtlas(THREE: any): any {
   ctx.font = '700 112px Georgia, "Times New Roman", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 3;
   ctx.strokeStyle = '#ffffff';
   for (let i = 0; i < GLYPH_COUNT; i++) {
     const col = i % 8;

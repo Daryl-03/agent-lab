@@ -8,6 +8,8 @@ declare global {
       getState: () => string;
       getBloomT: () => number;
       getRotation: () => { x: number; y: number };
+      getZoom: () => number;
+      setZoom: (factor: number) => void;
       particleCount: number;
       glyphCount: number;
       bloomMs: number;
@@ -20,6 +22,8 @@ function installErrorSeam(): void {
     getState: () => 'error',
     getBloomT: () => 0,
     getRotation: () => ({ x: 0, y: 0 }),
+    getZoom: () => 1,
+    setZoom: () => undefined,
     particleCount: 0,
     glyphCount: 0,
     bloomMs: 0,
@@ -63,10 +67,19 @@ async function init(): Promise<void> {
     getState: () => rose.getState(),
     getBloomT: () => rose.getBloomT(),
     getRotation: () => rose.getRotation(),
+    getZoom: () => rose.getZoom(),
+    setZoom: (factor: number) => rose.setZoom(factor),
     particleCount: rose.particleCount,
     glyphCount: rose.glyphCount,
     bloomMs: rose.bloomMs,
   });
+
+  const zoomIn = document.getElementById('zoom-in') as HTMLButtonElement | null;
+  const zoomOut = document.getElementById('zoom-out') as HTMLButtonElement | null;
+  const zoomReset = document.getElementById('zoom-reset') as HTMLButtonElement | null;
+  zoomIn?.addEventListener('click', () => rose.setZoom(rose.getZoom() * 1.35));
+  zoomOut?.addEventListener('click', () => rose.setZoom(rose.getZoom() / 1.35));
+  zoomReset?.addEventListener('click', () => rose.setZoom(1));
 
   if (status) {
     status.textContent = reducedMotion
