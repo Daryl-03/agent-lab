@@ -1,0 +1,94 @@
+/* Full-viewport 3D canvas with a quiet overlay. Rose is the hero. */
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: Georgia, "Times New Roman", serif;
+  color: #fdf0f3;
+  background: radial-gradient(ellipse at 50% 38%, #3b1230 0%, #1c0a26 55%, #0d0516 100%);
+}
+
+#scene-container {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  outline: none;
+}
+#scene-container:focus-visible {
+  outline: 2px solid #ff7096;
+  outline-offset: -2px;
+}
+#scene-container canvas {
+  display: block;
+  touch-action: none;
+}
+
+.overlay {
+  position: fixed;
+  top: 1.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+  width: min(92vw, 34rem);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+}
+.overlay h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 4.5vw, 2.6rem);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.overlay p {
+  margin: 0.4rem auto 0;
+  font-size: clamp(0.85rem, 2.2vw, 1rem);
+  line-height: 1.45;
+  color: #f6d9e2;
+}
+
+.status {
+  position: fixed;
+  left: 50%;
+  bottom: 5.5rem;
+  transform: translateX(-50%);
+  margin: 0;
+  font-style: italic;
+  font-size: 0.95rem;
+  color: #ffd6e1;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+  text-align: center;
+}
+
+#bloom-again {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  transform: translateX(-50%);
+  padding: 0.65rem 1.4rem;
+  font: inherit;
+  font-size: 1rem;
+  color: #fff5f7;
+  background: #8e1f2f;
+  border: 1px solid #ff7096;
+  border-radius: 999px;
+  cursor: pointer;
+}
+#bloom-again:hover:not(:disabled) { background: #c9184a; }
+#bloom-again:disabled { opacity: 0.45; cursor: default; }
+#bloom-again:focus-visible { outline: 2px solid #ffb3c6; outline-offset: 3px; }
+
+.fallback {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-width: min(90vw, 26rem);
+  padding: 1.25rem 1.5rem;
+  background: rgba(22, 10, 31, 0.92);
+  border: 1px solid #ff7096;
+  border-radius: 0.75rem;
+  text-align: center;
+  line-height: 1.5;
+}

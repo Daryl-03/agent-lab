@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Letter Rose — a 3D typographic bloom</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <div id="scene-container" tabindex="0" role="application"
+       aria-label="3D rose made of letters. Drag to rotate, or use arrow keys."></div>
+
+  <header class="overlay">
+    <h1>The Letter Rose</h1>
+    <p>A rose written in letters — every petal, leaf and stem is a glyph,
+       blooming in real 3D. Drag to turn it; arrow keys work too.</p>
+  </header>
+
+  <p id="status" class="status" aria-live="polite"></p>
+
+  <div id="fallback" class="fallback" hidden>
+    <p>The 3D rose needs WebGL and a local Three.js file, and could not be
+       loaded on this device or browser. Please try a modern browser.</p>
+  </div>
+
+  <button id="bloom-again" type="button">Bloom again</button>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
